@@ -7,7 +7,7 @@ require (
 	github.com/blevesearch/bleve/v2 v2.6.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/ledongthuc/pdf v0.0.0-20250511090121-5959a4027728
-	github.com/parquet-go/parquet-go v0.30.0
+	github.com/parquet-go/parquet-go v0.30.1
 	github.com/philippgille/chromem-go v0.7.0
 	go.mongodb.org/mongo-driver/v2 v2.5.0
 	modernc.org/sqlite v1.53.0
