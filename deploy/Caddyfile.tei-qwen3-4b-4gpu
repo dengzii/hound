@@ -1,0 +1,8 @@
+:80 {
+	reverse_proxy tei-gpu-0:80 tei-gpu-1:80 tei-gpu-2:80 tei-gpu-3:80 {
+		lb_policy least_conn
+		health_uri /health
+		health_interval 10s
+		health_timeout 3s
+	}
+}

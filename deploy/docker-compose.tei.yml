@@ -1,0 +1,25 @@
+services:
+  tei-embedding:
+    image: ${TEI_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:89-1.9}
+    environment:
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}
+      HUGGINGFACE_HUB_CACHE: /data
+    volumes:
+      - ${TEI_CACHE_DIR:-../data/huggingface}:/data
+    ports:
+      - "${TEI_BIND_HOST:-127.0.0.1}:${TEI_PORT:-6453}:80"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TEI_GPU_ID:-0}"]
+              capabilities: [gpu]
+    restart: unless-stopped
+    command: >
+      --model-id ${TEI_MODEL_ID:-Qwen/Qwen3-Embedding-4B}
+      --served-model-name ${TEI_MODEL_ID:-Qwen/Qwen3-Embedding-4B}
+      --dtype float16
+      --max-batch-tokens 32768
+      --max-concurrent-requests 64
+      --auto-truncate

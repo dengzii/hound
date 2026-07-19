@@ -1,0 +1,26 @@
+name: hound-app
+
+services:
+  hound:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: ${HOUND_IMAGE:-hound:local}
+    container_name: hound
+    user: "${HOUND_UID:-1000}:${HOUND_GID:-1000}"
+    working_dir: /var/lib/hound
+    command:
+      - -config
+      - /etc/hound/hound.toml
+    volumes:
+      - ${HOUND_CONFIG_PATH:-../config/hound.toml}:/etc/hound/hound.toml:ro
+      - ${HOUND_DATA_PATH:-../data}:/var/lib/hound/data
+    ports:
+      - "${HOUND_BIND_HOST:-127.0.0.1}:${HOUND_PORT:-17890}:17890"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:17890/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<catalog>
+  <book id="one">
+    <title>Chunking Basics</title>
+    <summary>Keep complete XML elements together when possible.</summary>
+  </book>
+  <book id="two">
+    <title>Inspection Checks</title>
+    <summary>Inspect XML paths and extracted text in the runner output.</summary>
+  </book>
+</catalog>

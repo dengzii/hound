@@ -1,0 +1,87 @@
+x-tei-common: &tei-common
+  image: ghcr.io/huggingface/text-embeddings-inference:89-1.9
+  environment: &tei-environment
+    HF_HUB_OFFLINE: "1"
+  volumes:
+    - /opt/models/Qwen3-Embedding-4B:/model:ro
+  expose:
+    - "80"
+  restart: unless-stopped
+  command:
+    - --model-id
+    - /model
+    - --served-model-name
+    - Qwen/Qwen3-Embedding-4B
+    - --dtype
+    - float16
+    - --max-batch-tokens
+    - "32768"
+    - --max-concurrent-requests
+    - "128"
+    - --auto-truncate
+
+services:
+  tei-gpu-0:
+    <<: *tei-common
+    container_name: tei-qwen3-4b-gpu-0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+
+  tei-gpu-1:
+    <<: *tei-common
+    container_name: tei-qwen3-4b-gpu-1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["1"]
+              capabilities: [gpu]
+
+  tei-gpu-2:
+    <<: *tei-common
+    container_name: tei-qwen3-4b-gpu-2
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["2"]
+              capabilities: [gpu]
+
+  tei-gpu-3:
+    <<: *tei-common
+    container_name: tei-qwen3-4b-gpu-3
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["3"]
+              capabilities: [gpu]
+
+  tei-embedding:
+    image: caddy:2.10-alpine
+    container_name: tei-qwen3-4b-4gpu
+    depends_on:
+      - tei-gpu-0
+      - tei-gpu-1
+      - tei-gpu-2
+      - tei-gpu-3
+    ports:
+      - "6453:80"
+    volumes:
+      - ./Caddyfile.tei-qwen3-4b-4gpu:/etc/caddy/Caddyfile:ro
+    restart: unless-stopped
+    command:
+      - caddy
+      - run
+      - --config
+      - /etc/caddy/Caddyfile
+      - --adapter
+      - caddyfile

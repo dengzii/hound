@@ -1,0 +1,1304 @@
+openapi: 3.1.0
+info:
+  title: Hound API
+  version: 0.1.0
+  description: Self-hosted Hound document retrieval API.
+servers:
+  - url: http://127.0.0.1:17890
+paths:
+  /healthz:
+    get:
+      operationId: health
+      summary: Process liveness
+      responses:
+        "200":
+          description: Service process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /readyz:
+    get:
+      operationId: readiness
+      summary: Selected vector store readiness
+      responses:
+        "200":
+          description: HTTP service and selected vector store are ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Selected vector store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Low-cardinality Prometheus metrics
+      description: Available at the configured observability path when observability is enabled.
+      responses:
+        "200":
+          description: Prometheus text exposition
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/v1/documents:
+    post:
+      operationId: ingestDocuments
+      summary: Queue one or more JSON source documents for ingestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestDocumentsRequest"
+      responses:
+        "202":
+          description: Documents accepted for ingestion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestDocumentsResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/QueueFull"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/documents/upload:
+    post:
+      operationId: uploadDocuments
+      summary: Upload text, Markdown, PDF, DOCX, DOCM, or XML documents and queue them for ingestion
+      description: Files are streamed to durable local upload storage before the request is accepted. Preprocessing, chunking, embedding, and vector writes run asynchronously. PDF files must contain an extractable text layer; legacy DOC files must be converted to DOCX before upload.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadDocumentsRequest"
+      responses:
+        "202":
+          description: Uploaded documents durably stored and accepted for asynchronous ingestion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestDocumentsResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/RequestTooLarge"
+        "429":
+          $ref: "#/components/responses/QueueFull"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/tasks:
+    get:
+      operationId: listIngestionTasks
+      summary: List retained ingestion tasks, newest first
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/IngestionTaskStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Current in-memory ingestion task history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListIngestionTasksResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/v1/admin/database:
+    get:
+      operationId: databaseStatus
+      summary: Inspect the selected vector database
+      responses:
+        "200":
+          description: Vector database status and collection statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseStatus"
+  /api/v1/collections:
+    get:
+      operationId: listCollections
+      summary: List available vector collections
+      responses:
+        "200":
+          description: Sorted collection names reported by the active vector database
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCollectionsResult"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/admin/database/records:
+    get:
+      operationId: listDatabaseRecords
+      summary: List vector database records with cursor pagination
+      parameters:
+        - name: collection
+          in: query
+          schema:
+            type: string
+          description: Collection name; defaults to the configured collection
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+          description: Opaque cursor returned by the previous page
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/VectorRecordKind"
+        - name: document_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of vector database records without embedding vectors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDatabaseRecordsResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+    delete:
+      operationId: deleteDatabaseRecord
+      summary: Delete one vector record and its matching lexical record
+      parameters:
+        - name: collection
+          in: query
+          schema:
+            type: string
+          description: Collection name; defaults to the configured collection
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Record deletion completed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/admin/database/documents:
+    delete:
+      operationId: deleteDatabaseDocument
+      summary: Delete every vector and lexical record belonging to a document
+      parameters:
+        - name: collection
+          in: query
+          schema:
+            type: string
+          description: Collection name; defaults to the configured collection
+        - name: document_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Document records deletion completed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/query/understand:
+    post:
+      operationId: understandQuery
+      summary: Classify and decompose a retrieval query
+      description: Uses the configured OpenAI-compatible model when enabled and can fall back to deterministic rules. Returned metadata filters are untrusted hints and are never applied to retrieval automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueryUnderstandingRequest"
+      responses:
+        "200":
+          description: Structured query understanding result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueryUnderstandingResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/search:
+    post:
+      operationId: search
+      summary: Summary-routed parent-child dense vector retrieval
+      description: Optionally understands and decomposes the query, always retains the original query, recalls and merges child candidates, applies bounded metadata soft weighting, groups by parent, and returns each parent with matched child evidence. Summary records are used only for routing and are not returned as evidence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRequest"
+      responses:
+        "200":
+          description: Retrieval results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/search/hybrid:
+    post:
+      operationId: hybridSearch
+      summary: Hybrid dense and keyword retrieval
+      description: Retrieves child chunks from the vector and persistent lexical indexes, normalizes each result set by its maximum score, applies the requested weights, aggregates by parent, and optionally reranks expanded parent candidates.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HybridSearchRequest"
+      responses:
+        "200":
+          description: Fused retrieval results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+  /api/v1/embeddings:
+    post:
+      operationId: createEmbeddings
+      summary: Create embeddings for text inputs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmbeddingRequest"
+      responses:
+        "200":
+          description: Embedding vectors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmbeddingResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+        "504":
+          $ref: "#/components/responses/UpstreamTimeout"
+  /api/v1/rerank:
+    post:
+      operationId: rerank
+      summary: Rerank candidate documents against a query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RerankRequest"
+      responses:
+        "200":
+          description: Ranked candidates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RerankResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+        "503":
+          $ref: "#/components/responses/CapabilityUnavailable"
+        "504":
+          $ref: "#/components/responses/UpstreamTimeout"
+  /api/v1/web/search:
+    post:
+      operationId: webSearch
+      summary: Search public web sources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebSearchRequest"
+      responses:
+        "200":
+          description: Web search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/web/fetch:
+    post:
+      operationId: webFetch
+      summary: Fetch and extract a web resource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebFetchRequest"
+      responses:
+        "200":
+          description: Fetched web resource
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebFetchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/agentic/search:
+    post:
+      operationId: agenticSearch
+      summary: Multi-step agentic web search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgenticSearchRequest"
+      responses:
+        "200":
+          description: Agentic search result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgenticSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+  /api/v1/agentic/fetch:
+    post:
+      operationId: agenticFetch
+      summary: Multi-step agentic web fetch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgenticFetchRequest"
+      responses:
+        "200":
+          description: Agentic fetch result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgenticFetchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+components:
+  responses:
+    BadRequest:
+      description: Invalid JSON body or request parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UpstreamError:
+      description: Configured model provider rejected the request or returned an invalid response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    CapabilityUnavailable:
+      description: The requested capability is disabled or unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    QueueFull:
+      description: The bounded ingestion queue has no remaining capacity
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RequestTooLarge:
+      description: Multipart request exceeds the configured HTTP body limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UpstreamTimeout:
+      description: Configured model provider timed out
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotImplemented:
+      description: Capability is reserved but not implemented yet
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error:
+              code: not_implemented
+              message: "not implemented: vector search"
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    DatabaseStatus:
+      type: object
+      required: [status, driver, collection, metric, dimensions, points_count, indexed_vectors_count, segments_count, checked_at]
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unavailable]
+        driver:
+          type: string
+        collection:
+          type: string
+        metric:
+          type: string
+        dimensions:
+          type: integer
+        points_count:
+          type: integer
+        indexed_vectors_count:
+          type: integer
+        segments_count:
+          type: integer
+        checked_at:
+          type: string
+          format: date-time
+        detail:
+          type: string
+    ListCollectionsResult:
+      type: object
+      required: [default_collection, collections]
+      properties:
+        default_collection:
+          type: string
+        collections:
+          type: array
+          items:
+            type: string
+    VectorRecordKind:
+      type: string
+      enum: [child, parent, summary]
+    DatabaseRecord:
+      type: object
+      required: [id, record_kind]
+      properties:
+        id:
+          type: string
+        document_id:
+          type: string
+        chunk_id:
+          type: string
+        parent_id:
+          type: string
+        record_kind:
+          $ref: "#/components/schemas/VectorRecordKind"
+        content:
+          type: string
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    ListDatabaseRecordsResult:
+      type: object
+      required: [collection, records]
+      properties:
+        collection:
+          type: string
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/DatabaseRecord"
+        next_cursor:
+          type: string
+          description: Opaque cursor for the next page; omitted on the last page
+    Metadata:
+      type: object
+      description: Open metadata object. Ingestion preserves custom fields, validates the standardized retrieval fields below, and appends source, format, parent, chunk, and task provenance fields.
+      properties:
+        content_type:
+          type: string
+          enum: [qa, book, encyclopedia, document]
+          default: document
+          description: Semantic corpus type used for retrieval routing; constrained by request-level document_type when a profile is selected, and independent from source_type and the chunk's physical document_type metadata
+        content_subtype:
+          type: string
+          description: Optional corpus-specific subtype such as faq, textbook, entry, api_doc, or policy
+        chunk_role:
+          type: string
+          enum: [qa_pair, question, answer, definition, procedure, body, summary, table, code, title, example]
+          default: body
+          description: Semantic role of the chunk; defaults to qa_pair for QA content and body otherwise
+        retrieval_intents:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [factoid, definition, how_to, troubleshooting, comparison, conceptual, reference, navigational, summarization]
+          description: Query intents for which this content is a suitable candidate
+        language:
+          type: string
+          example: zh-CN
+        domain:
+          type: string
+          example: computer_science
+        topics:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        authority:
+          type: string
+          description: Source authority tier such as official, published, community, or generated
+        quality_score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        updated_at:
+          type: string
+          format: date-time
+        valid_from:
+          type: string
+          format: date-time
+        valid_to:
+          type: string
+          format: date-time
+        version:
+          type: string
+        status:
+          type: string
+          enum: [active, draft, archived, deprecated]
+          default: active
+        section_path:
+          type: array
+          items:
+            type: string
+        qa_id:
+          type: string
+        question:
+          type: string
+          description: Structured QA question; include it in chunk content as well when it must influence embeddings
+        answer_type:
+          type: string
+        verified:
+          type: boolean
+        book_id:
+          type: string
+        isbn:
+          type: string
+        author:
+          type: string
+        edition:
+          type: string
+        chapter:
+          type: string
+        entry_id:
+          type: string
+        entity_name:
+          type: string
+        aliases:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        categories:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        revision:
+          type: string
+        product:
+          type: string
+        module:
+          type: string
+        doc_kind:
+          type: string
+        summary_scope:
+          type: string
+          enum: [document, section]
+          description: Internal summary record scope; summary records are used for retrieval routing only
+        summary_source:
+          type: string
+          description: Summary provenance such as extractive, llm, or metadata:abstract
+        summary_strategy:
+          type: string
+          description: Summary generation or extraction strategy identifier
+        summary_model:
+          type: string
+          description: Model identifier when an LLM generated the summary
+        summary_sha256:
+          type: string
+          description: SHA-256 of the stored summary content
+        summary_input_sha256:
+          type: string
+          description: SHA-256 of the document content used to build the summary
+        summary_generated_at:
+          type: string
+          format: date-time
+        summary_section:
+          type: string
+        summary_parent_ids:
+          type: array
+          items:
+            type: string
+      additionalProperties: true
+    Document:
+      type: object
+      required: [content]
+      properties:
+        id:
+          type: string
+        uri:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        content:
+          type: string
+          description: UTF-8 source text for JSON ingestion; use the multipart upload endpoint for binary PDF and Word files
+        mime_type:
+          type: string
+        source:
+          $ref: "#/components/schemas/DocumentSource"
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    DocumentSource:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Source category such as upload, web, git, database, or document
+        uri:
+          type: string
+          format: uri-reference
+        path:
+          type: string
+          description: Source-relative file or object path
+        filename:
+          type: string
+        file_size:
+          type: integer
+          format: int64
+          minimum: 0
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-fA-F]{64}$"
+          description: Optional expected content hash; ingestion rejects mismatches and always stores the computed value
+        page:
+          type: integer
+          minimum: 1
+        section:
+          type: string
+    PreprocessingOptions:
+      type: object
+      properties:
+        strategy:
+          type: string
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          default: auto
+          description: Auto-detect by MIME type and filename, or force the independent preprocessing parser
+    ChunkingOptions:
+      type: object
+      properties:
+        strategy:
+          type: string
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          default: auto
+          deprecated: true
+          description: Compatibility alias for preprocessing.strategy; new clients should use the preprocessing object
+        size:
+          type: integer
+          minimum: 1
+          description: Maximum Unicode code points per extracted chunk; uses the configured default when omitted
+        overlap:
+          type: integer
+          minimum: 0
+          description: Target Unicode overlap within the same page or semantic section; semantic boundary alignment may reduce it
+        parent_size:
+          type: integer
+          minimum: 1
+          description: Maximum Unicode span covered by one parent block; must be greater than or equal to size
+    IngestDocumentsRequest:
+      type: object
+      required: [documents]
+      properties:
+        collection:
+          type: string
+          description: Explicit collection for legacy/custom routing; when document_type is provided it must match that type's collection
+        document_type:
+          type: string
+          enum: [document, qa, book, wikipedia]
+          description: Routes to documents, qa, books, or wikipedia and applies the matching metadata and preprocessing profile
+        documents:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Document"
+        preprocessing:
+          $ref: "#/components/schemas/PreprocessingOptions"
+        chunking:
+          $ref: "#/components/schemas/ChunkingOptions"
+    UploadDocumentsRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: binary
+        collection:
+          type: string
+          description: Explicit collection for legacy/custom routing; when document_type is provided it must match that type's collection
+        document_type:
+          type: string
+          enum: [document, qa, book, wikipedia]
+          description: Routes to documents, qa, books, or wikipedia and applies the matching metadata and preprocessing profile
+        strategy:
+          type: string
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          default: auto
+          description: Preprocessing strategy; auto-detect by each uploaded file's MIME type and filename, or force one parser for the full batch
+        size:
+          type: integer
+          minimum: 1
+        overlap:
+          type: integer
+          minimum: 0
+        parent_size:
+          type: integer
+          minimum: 1
+        metadata:
+          type: string
+          description: JSON object copied to every uploaded document and normalized using the Metadata schema
+        source_type:
+          type: string
+          default: upload
+        source_uri:
+          type: string
+          format: uri-reference
+        source_path:
+          type: string
+          description: Source path copied to every uploaded file; defaults to each sanitized filename when omitted
+        page:
+          type: integer
+          minimum: 1
+        section:
+          type: string
+    IngestDocumentsResult:
+      type: object
+      required: [task]
+      properties:
+        task:
+          $ref: "#/components/schemas/IngestionTask"
+    IngestionTaskStatus:
+      type: string
+      enum: [queued, running, completed, failed]
+    IngestionQueueStatus:
+      type: object
+      required: [state, capacity, workers, queued, running, completed, failed]
+      properties:
+        state:
+          type: string
+          enum: [idle, waiting, processing, closed]
+        capacity:
+          type: integer
+        workers:
+          type: integer
+        queued:
+          type: integer
+        running:
+          type: integer
+        completed:
+          type: integer
+        failed:
+          type: integer
+    IngestionTask:
+      type: object
+      required: [id, status, collection, document_count, processed_documents, created_summaries, created_parents, created_chunks, document_ids, created_at]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/IngestionTaskStatus"
+        collection:
+          type: string
+        document_count:
+          type: integer
+        processed_documents:
+          type: integer
+        created_summaries:
+          type: integer
+          description: Number of document and section summary vectors written for routing
+        created_parents:
+          type: integer
+        created_chunks:
+          type: integer
+        document_ids:
+          type: array
+          items:
+            type: string
+        document_titles:
+          type: array
+          items:
+            type: string
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+    ListIngestionTasksResult:
+      type: object
+      required: [tasks, total, queue]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/IngestionTask"
+        total:
+          type: integer
+        queue:
+          $ref: "#/components/schemas/IngestionQueueStatus"
+    SearchRequest:
+      type: object
+      required: [query]
+      properties:
+        collection:
+          type: string
+        query:
+          type: string
+        intent:
+          $ref: "#/components/schemas/RetrievalIntent"
+        instruction:
+          type: string
+          description: Explicit query-side embedding instruction; overrides the selected intent template
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hnsw_ef:
+          type: integer
+          minimum: 1
+          description: Per-request Qdrant HNSW search breadth; overrides vector.qdrant.hnsw_ef when provided
+        min_score:
+          type: number
+        evidence_limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 3
+          description: Maximum matched child chunks returned for each parent
+        filter:
+          $ref: "#/components/schemas/Metadata"
+        understand:
+          type: boolean
+          default: false
+          description: Run query understanding and merge original-query recall with eligible subquery recall
+    RetrievalIntent:
+      type: string
+      enum: [factoid, definition, how_to, troubleshooting, comparison, conceptual, reference, navigational, summarization]
+      description: Controlled query intent mapped to a query-side embedding instruction
+    QueryUnderstandingRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+    QueryTrack:
+      type: string
+      enum: [memory, knowledge, mixed]
+    QuerySubQuery:
+      type: object
+      required: [query, target_track]
+      properties:
+        query:
+          type: string
+        target_track:
+          $ref: "#/components/schemas/QueryTrack"
+    QueryUnderstanding:
+      type: object
+      required: [primary_intent, confidence, sub_queries, expanded_terms, source]
+      properties:
+        primary_intent:
+          $ref: "#/components/schemas/QueryTrack"
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        retrieval_intent:
+          $ref: "#/components/schemas/RetrievalIntent"
+        metadata_filters:
+          allOf:
+            - $ref: "#/components/schemas/Metadata"
+          description: Untrusted model hints; authorization and caller filters remain authoritative
+        sub_queries:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuerySubQuery"
+        expanded_terms:
+          type: array
+          items:
+            type: string
+        source:
+          type: string
+          enum: [model, rules]
+    QueryUnderstandingResult:
+      type: object
+      required: [understanding]
+      properties:
+        understanding:
+          $ref: "#/components/schemas/QueryUnderstanding"
+    HybridSearchRequest:
+      allOf:
+        - $ref: "#/components/schemas/SearchRequest"
+        - type: object
+          properties:
+            vector_weight:
+              type: number
+              minimum: 0
+              default: 0.7
+              description: Relative weight of normalized vector scores; at least one search weight must be greater than zero
+            keyword_weight:
+              type: number
+              minimum: 0
+              default: 0.3
+              description: Relative weight of normalized lexical scores; requires the lexical index when greater than zero
+            rerank:
+              type: boolean
+              default: false
+              description: Rerank an expanded set of parent candidates before returning top_k
+    SearchHit:
+      type: object
+      required: [id, parent_id, score, content, evidence]
+      properties:
+        id:
+          type: string
+        document_id:
+          type: string
+        chunk_id:
+          type: string
+        parent_id:
+          type: string
+        score:
+          type: number
+          description: Vector score for vector mode, or fused/reranker score for hybrid mode
+        content:
+          type: string
+        uri:
+          type: string
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+        evidence:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchEvidence"
+    SearchEvidence:
+      type: object
+      required: [id, chunk_id, score, content, start, end]
+      properties:
+        id:
+          type: string
+        chunk_id:
+          type: string
+        score:
+          type: number
+        content:
+          type: string
+        start:
+          type: integer
+          description: Inclusive Unicode character offset in extracted document text
+        end:
+          type: integer
+          description: Exclusive Unicode character offset in extracted document text
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    SearchResult:
+      type: object
+      required: [mode, hits]
+      properties:
+        mode:
+          type: string
+          enum: [vector, hybrid]
+        hits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchHit"
+        understanding:
+          $ref: "#/components/schemas/QueryUnderstanding"
+    EmbeddingRequest:
+      type: object
+      required: [inputs]
+      properties:
+        inputs:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        model:
+          type: string
+          minLength: 1
+        purpose:
+          type: string
+          enum: [document, query]
+        instruction:
+          type: string
+          description: Optional instruction applied to every input using the Qwen Instruct/Query text format
+    Embedding:
+      type: object
+      required: [index, vector]
+      properties:
+        index:
+          type: integer
+        vector:
+          type: array
+          items:
+            type: number
+            format: float
+    EmbeddingResult:
+      type: object
+      required: [model, dimensions, embeddings]
+      properties:
+        model:
+          type: string
+        dimensions:
+          type: integer
+          minimum: 1
+        embeddings:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Embedding"
+    RerankDocument:
+      type: object
+      required: [id, content]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        content:
+          type: string
+          minLength: 1
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    RerankRequest:
+      type: object
+      required: [query, documents]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        documents:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RerankDocument"
+        model:
+          type: string
+          minLength: 1
+        top_k:
+          type: integer
+          minimum: 1
+    RankedDocument:
+      type: object
+      required: [index, score, document]
+      properties:
+        index:
+          type: integer
+        score:
+          type: number
+        document:
+          $ref: "#/components/schemas/RerankDocument"
+    RerankResult:
+      type: object
+      required: [model, results]
+      properties:
+        model:
+          type: string
+        results:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RankedDocument"
+    WebSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+        top_k:
+          type: integer
+          minimum: 1
+        language:
+          type: string
+        region:
+          type: string
+        safe_mode:
+          type: string
+    WebSearchResult:
+      type: object
+      required: [title, url]
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        snippet:
+          type: string
+        score:
+          type: number
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    WebSearchResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebSearchResult"
+    WebFetchRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        render_javascript:
+          type: boolean
+        extract_main_text:
+          type: boolean
+    FetchedResource:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        title:
+          type: string
+        content:
+          type: string
+        content_type:
+          type: string
+        status_code:
+          type: integer
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+    WebFetchResponse:
+      type: object
+      required: [resource]
+      properties:
+        resource:
+          $ref: "#/components/schemas/FetchedResource"
+    AgenticSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+        instructions:
+          type: string
+        max_steps:
+          type: integer
+          minimum: 1
+    AgenticSearchResponse:
+      type: object
+      properties:
+        answer:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebSearchResult"
+        trace_id:
+          type: string
+    AgenticFetchRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        instructions:
+          type: string
+        max_steps:
+          type: integer
+          minimum: 1
+    AgenticFetchResponse:
+      type: object
+      required: [resource]
+      properties:
+        resource:
+          $ref: "#/components/schemas/FetchedResource"
+        trace_id:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string

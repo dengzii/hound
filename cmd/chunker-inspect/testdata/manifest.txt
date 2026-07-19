@@ -1,0 +1,4 @@
+# Paths are relative to this manifest.
+guide.md
+catalog.xml
+notes.txt

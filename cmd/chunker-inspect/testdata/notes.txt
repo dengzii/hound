@@ -1,0 +1,3 @@
+Plain text is detected as the text strategy when no more specific document
+format is present. This fixture also exercises sentence and paragraph
+boundaries while using a real file reader.
