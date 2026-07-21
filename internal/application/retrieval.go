@@ -25,6 +25,10 @@ const (
 	childCandidateMultiplier = 8
 	maxSearchChildCandidates = 1000
 	hybridRerankMultiplier   = 4
+	retrievalStageSummary    = "summary_vector"
+	retrievalStageGlobal     = "global_child_vector"
+	retrievalStageRouted     = "routed_child_vector"
+	retrievalStageParentLoad = "parent_load"
 )
 
 type parentSearchGroup struct {
@@ -72,7 +76,7 @@ func (service *Service) Search(ctx context.Context, request SearchRequest) (resu
 		childHits = mergeChildHits(childHits, hits)
 	}
 	applySoftWeighting(childHits, service.options.SoftWeighting, time.Now().UTC())
-	result, err = service.searchParents(ctx, options.collection, childHits, options.topK, options.evidenceLimit, domain.SearchModeVector)
+	result, err = service.searchParents(ctx, options.collection, childHits, options.topK, options.evidenceLimit, options.deferredPayload, domain.SearchModeVector)
 	if err != nil {
 		return SearchResult{}, err
 	}
@@ -94,37 +98,53 @@ func (service *Service) searchVectorChildren(
 	if err != nil {
 		return nil, fmt.Errorf("embed search query: %w", err)
 	}
-	childLimit := searchChildCandidateLimit(candidateTopK)
+	childLimit := searchChildCandidateLimit(candidateTopK, options.childCandidateMultiplier, options.maxChildCandidates)
 	queryVector := embeddingResult.Embeddings[0].Vector
-	routeDocumentIDs := []string(nil)
-	if service.options.Summary.Enabled {
-		summaryHits, err := service.vectorStore.Search(ctx, ports.VectorQuery{
-			Collection: options.collection,
-			Vector:     queryVector,
-			TopK:       service.options.Summary.RouteCandidates,
-			HNSWEf:     request.HNSWEf,
-			Filter:     request.Filter,
-			RecordKind: ports.VectorRecordSummary,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("search summary vectors: %w", err)
-		}
-		routeDocumentIDs = uniqueHitDocumentIDs(summaryHits)
+	childPayloadMode := ports.VectorPayloadFull
+	if options.deferredPayload {
+		childPayloadMode = ports.VectorPayloadCandidate
 	}
-	childHits, err := service.vectorStore.Search(ctx, ports.VectorQuery{
-		Collection: options.collection,
-		Vector:     queryVector,
-		TopK:       childLimit,
-		HNSWEf:     request.HNSWEf,
-		MinScore:   request.MinScore,
-		Filter:     request.Filter,
-		RecordKind: ports.VectorRecordChild,
-	})
+	childQuery := ports.VectorQuery{
+		Collection:  options.collection,
+		Vector:      queryVector,
+		TopK:        childLimit,
+		HNSWEf:      request.HNSWEf,
+		MinScore:    request.MinScore,
+		Filter:      request.Filter,
+		RecordKind:  ports.VectorRecordChild,
+		PayloadMode: childPayloadMode,
+	}
+	if !service.options.Summary.Enabled || options.routedSearchMode == RoutedSearchDisabled {
+		childHits, err := service.searchVectorStore(ctx, retrievalStageGlobal, childQuery)
+		if err != nil {
+			return nil, fmt.Errorf("search child vectors: %w", err)
+		}
+		return childHits, nil
+	}
+
+	summaryPayloadMode := ports.VectorPayloadFull
+	if options.deferredPayload {
+		summaryPayloadMode = ports.VectorPayloadIdentity
+	}
+	summaryQuery := ports.VectorQuery{
+		Collection:  options.collection,
+		Vector:      queryVector,
+		TopK:        options.summaryRouteCandidates,
+		HNSWEf:      request.HNSWEf,
+		Filter:      request.Filter,
+		RecordKind:  ports.VectorRecordSummary,
+		PayloadMode: summaryPayloadMode,
+	}
+	summaryHits, childHits, err := service.searchSummaryAndGlobalChildren(ctx, summaryQuery, childQuery)
 	if err != nil {
-		return nil, fmt.Errorf("search child vectors: %w", err)
+		return nil, err
+	}
+	routeDocumentIDs := uniqueHitDocumentIDs(summaryHits)
+	if options.routedSearchMode == RoutedSearchAdaptive && uniqueHitParentCount(childHits) >= candidateTopK {
+		return childHits, nil
 	}
 	if len(routeDocumentIDs) > 0 {
-		routedHits, err := service.vectorStore.Search(ctx, ports.VectorQuery{
+		routedHits, err := service.searchVectorStore(ctx, retrievalStageRouted, ports.VectorQuery{
 			Collection:  options.collection,
 			Vector:      queryVector,
 			TopK:        childLimit,
@@ -133,6 +153,7 @@ func (service *Service) searchVectorChildren(
 			Filter:      request.Filter,
 			RecordKind:  ports.VectorRecordChild,
 			DocumentIDs: routeDocumentIDs,
+			PayloadMode: childPayloadMode,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("search routed child vectors: %w", err)
@@ -142,12 +163,87 @@ func (service *Service) searchVectorChildren(
 	return childHits, nil
 }
 
+type vectorSearchResult struct {
+	stage string
+	hits  []domain.SearchHit
+	err   error
+}
+
+func (service *Service) searchSummaryAndGlobalChildren(
+	ctx context.Context,
+	summaryQuery ports.VectorQuery,
+	childQuery ports.VectorQuery,
+) ([]domain.SearchHit, []domain.SearchHit, error) {
+	searchContext, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	results := make(chan vectorSearchResult, 2)
+	for _, search := range []struct {
+		stage string
+		query ports.VectorQuery
+	}{
+		{stage: retrievalStageSummary, query: summaryQuery},
+		{stage: retrievalStageGlobal, query: childQuery},
+	} {
+		search := search
+		go func() {
+			hits, err := service.searchVectorStore(searchContext, search.stage, search.query)
+			results <- vectorSearchResult{stage: search.stage, hits: hits, err: err}
+		}()
+	}
+
+	var summaryHits, childHits []domain.SearchHit
+	var firstErr error
+	for range 2 {
+		result := <-results
+		if result.err != nil {
+			if firstErr == nil {
+				if result.stage == retrievalStageSummary {
+					firstErr = fmt.Errorf("search summary vectors: %w", result.err)
+				} else {
+					firstErr = fmt.Errorf("search child vectors: %w", result.err)
+				}
+				cancel()
+			}
+			continue
+		}
+		switch result.stage {
+		case retrievalStageSummary:
+			summaryHits = result.hits
+		case retrievalStageGlobal:
+			childHits = result.hits
+		}
+	}
+	return summaryHits, childHits, firstErr
+}
+
+func (service *Service) searchVectorStore(
+	ctx context.Context,
+	stage string,
+	query ports.VectorQuery,
+) (hits []domain.SearchHit, resultErr error) {
+	startedAt := time.Now()
+	defer func() {
+		outcome := "success"
+		if resultErr != nil {
+			outcome = "error"
+		}
+		service.metrics.RecordRetrievalStage(stage, outcome, time.Since(startedAt))
+	}()
+	return service.vectorStore.Search(ctx, query)
+}
+
 type normalizedSearchOptions struct {
-	query         string
-	instruction   string
-	collection    string
-	topK          int
-	evidenceLimit int
+	query                    string
+	instruction              string
+	collection               string
+	topK                     int
+	evidenceLimit            int
+	deferredPayload          bool
+	childCandidateMultiplier int
+	maxChildCandidates       int
+	summaryRouteCandidates   int
+	routedSearchMode         RoutedSearchMode
 }
 
 func (service *Service) normalizeSearchRequest(request SearchRequest) (normalizedSearchOptions, error) {
@@ -160,6 +256,19 @@ func (service *Service) normalizeSearchRequest(request SearchRequest) (normalize
 	}
 	if request.HNSWEf != nil && *request.HNSWEf <= 0 {
 		return normalizedSearchOptions{}, fmt.Errorf("%w: hnsw_ef must be greater than zero", domain.ErrInvalidArgument)
+	}
+	if request.ChildCandidateMultiplier < 0 {
+		return normalizedSearchOptions{}, fmt.Errorf("%w: child_candidate_multiplier must be greater than zero", domain.ErrInvalidArgument)
+	}
+	if request.SummaryRouteCandidates < 0 {
+		return normalizedSearchOptions{}, fmt.Errorf("%w: summary_route_candidates must be greater than zero", domain.ErrInvalidArgument)
+	}
+	routedSearchMode := service.options.Retrieval.RoutedSearchMode
+	if request.RoutedSearchMode != "" {
+		routedSearchMode = RoutedSearchMode(strings.ToLower(strings.TrimSpace(string(request.RoutedSearchMode))))
+	}
+	if !validRoutedSearchMode(routedSearchMode) {
+		return normalizedSearchOptions{}, fmt.Errorf("%w: routed_search_mode must be one of always, adaptive, or disabled", domain.ErrInvalidArgument)
 	}
 	instruction, err := resolveQueryInstruction(request.Intent, request.Instruction)
 	if err != nil {
@@ -186,11 +295,37 @@ func (service *Service) normalizeSearchRequest(request SearchRequest) (normalize
 	if collection == "" {
 		return normalizedSearchOptions{}, fmt.Errorf("%w: collection is required", domain.ErrInvalidArgument)
 	}
-	return normalizedSearchOptions{query: query, instruction: instruction, collection: collection, topK: topK, evidenceLimit: evidenceLimit}, nil
+	deferredPayload := service.options.Retrieval.DeferredPayload
+	if request.DeferredPayload != nil {
+		deferredPayload = *request.DeferredPayload
+	}
+	candidateMultiplier := service.options.Retrieval.ChildCandidateMultiplier
+	if request.ChildCandidateMultiplier > 0 {
+		candidateMultiplier = request.ChildCandidateMultiplier
+	}
+	summaryRouteCandidates := service.options.Summary.RouteCandidates
+	if request.SummaryRouteCandidates > 0 {
+		summaryRouteCandidates = request.SummaryRouteCandidates
+	}
+	return normalizedSearchOptions{
+		query:                    query,
+		instruction:              instruction,
+		collection:               collection,
+		topK:                     topK,
+		evidenceLimit:            evidenceLimit,
+		deferredPayload:          deferredPayload,
+		childCandidateMultiplier: candidateMultiplier,
+		maxChildCandidates:       service.options.Retrieval.MaxChildCandidates,
+		summaryRouteCandidates:   summaryRouteCandidates,
+		routedSearchMode:         routedSearchMode,
+	}, nil
 }
 
-func searchChildCandidateLimit(topK int) int {
-	return min(topK*childCandidateMultiplier, maxSearchChildCandidates)
+func searchChildCandidateLimit(topK, multiplier, maximum int) int {
+	if multiplier > maximum/topK {
+		return maximum
+	}
+	return topK * multiplier
 }
 
 func dividedCandidateLimit(total, queryCount int) int {
@@ -206,18 +341,37 @@ func (service *Service) searchParents(
 	childHits []domain.SearchHit,
 	topK int,
 	evidenceLimit int,
+	deferredPayload bool,
 	mode domain.SearchMode,
 ) (SearchResult, error) {
 	groups, parentIDs := groupChildHits(childHits, topK, evidenceLimit)
 	if len(parentIDs) == 0 {
 		return SearchResult{Mode: mode, Hits: []domain.SearchHit{}}, nil
 	}
-	parentRecords, err := service.vectorStore.Get(ctx, collection, parentIDs)
+	recordIDs, err := retrievalRecordIDs(groups, parentIDs, deferredPayload)
 	if err != nil {
-		return SearchResult{}, fmt.Errorf("load parent records: %w", err)
+		return SearchResult{}, err
 	}
-	parents := make(map[string]domain.SearchHit, len(parentRecords))
-	for _, parent := range parentRecords {
+	records, err := service.loadParentRecords(ctx, collection, recordIDs)
+	if err != nil {
+		return SearchResult{}, fmt.Errorf("load retrieval records: %w", err)
+	}
+	recordsByID := make(map[string]domain.SearchHit, len(records))
+	for _, record := range records {
+		recordsByID[record.ID] = record
+	}
+	if deferredPayload {
+		if err := hydrateSearchEvidence(groups, recordsByID); err != nil {
+			return SearchResult{}, err
+		}
+	}
+
+	hits := make([]domain.SearchHit, 0, len(parentIDs))
+	for _, parentID := range parentIDs {
+		parent, exists := recordsByID[parentID]
+		if !exists {
+			return SearchResult{}, fmt.Errorf("parent record %q is missing", parentID)
+		}
 		switch parent.RecordKind {
 		case string(ports.VectorRecordParent):
 		case string(ports.VectorRecordChild):
@@ -232,15 +386,6 @@ func (service *Service) searchParents(
 			}
 		default:
 			return SearchResult{}, fmt.Errorf("parent record %q has kind %q", parent.ID, parent.RecordKind)
-		}
-		parents[parent.ID] = parent
-	}
-
-	hits := make([]domain.SearchHit, 0, len(parentIDs))
-	for _, parentID := range parentIDs {
-		parent, exists := parents[parentID]
-		if !exists {
-			return SearchResult{}, fmt.Errorf("parent record %q is missing", parentID)
 		}
 		group := groups[parentID]
 		hits = append(hits, domain.SearchHit{
@@ -257,6 +402,76 @@ func (service *Service) searchParents(
 	return SearchResult{Mode: mode, Hits: hits}, nil
 }
 
+func retrievalRecordIDs(
+	groups map[string]*parentSearchGroup,
+	parentIDs []string,
+	deferredPayload bool,
+) ([]string, error) {
+	result := append([]string(nil), parentIDs...)
+	if !deferredPayload {
+		return result, nil
+	}
+	seen := make(map[string]struct{}, len(parentIDs))
+	for _, parentID := range parentIDs {
+		seen[parentID] = struct{}{}
+	}
+	for _, parentID := range parentIDs {
+		for _, evidence := range groups[parentID].Evidence {
+			evidenceID := strings.TrimSpace(evidence.ID)
+			if evidenceID == "" {
+				return nil, fmt.Errorf("evidence for parent %q has no record ID", parentID)
+			}
+			if _, exists := seen[evidenceID]; exists {
+				continue
+			}
+			seen[evidenceID] = struct{}{}
+			result = append(result, evidenceID)
+		}
+	}
+	return result, nil
+}
+
+func hydrateSearchEvidence(
+	groups map[string]*parentSearchGroup,
+	recordsByID map[string]domain.SearchHit,
+) error {
+	for parentID, group := range groups {
+		for index := range group.Evidence {
+			evidence := &group.Evidence[index]
+			record, exists := recordsByID[evidence.ID]
+			if !exists {
+				return fmt.Errorf("evidence record %q for parent %q is missing", evidence.ID, parentID)
+			}
+			if record.RecordKind != string(ports.VectorRecordChild) {
+				return fmt.Errorf("evidence record %q has kind %q", evidence.ID, record.RecordKind)
+			}
+			if record.ChunkID != "" {
+				evidence.ChunkID = record.ChunkID
+			}
+			evidence.Content = record.Content
+			evidence.Start = metadataInteger(record.Metadata, "start_char")
+			evidence.End = metadataInteger(record.Metadata, "end_char")
+			evidence.Metadata = maps.Clone(record.Metadata)
+		}
+	}
+	return nil
+}
+
+func (service *Service) loadParentRecords(
+	ctx context.Context,
+	collection string,
+	recordIDs []string,
+) (records []domain.SearchHit, resultErr error) {
+	startedAt := time.Now()
+	defer func() {
+		outcome := "success"
+		if resultErr != nil {
+			outcome = "error"
+		}
+		service.metrics.RecordRetrievalStage(retrievalStageParentLoad, outcome, time.Since(startedAt))
+	}()
+	return service.vectorStore.Get(ctx, collection, recordIDs)
+}
 func uniqueHitDocumentIDs(hits []domain.SearchHit) []string {
 	result := make([]string, 0, len(hits))
 	seen := make(map[string]struct{}, len(hits))
@@ -272,6 +487,17 @@ func uniqueHitDocumentIDs(hits []domain.SearchHit) []string {
 		result = append(result, documentID)
 	}
 	return result
+}
+
+func uniqueHitParentCount(hits []domain.SearchHit) int {
+	seen := make(map[string]struct{}, len(hits))
+	for _, hit := range hits {
+		parentID := strings.TrimSpace(hit.ParentID)
+		if parentID != "" {
+			seen[parentID] = struct{}{}
+		}
+	}
+	return len(seen)
 }
 
 func mergeChildHits(hitSets ...[]domain.SearchHit) []domain.SearchHit {
@@ -339,7 +565,7 @@ func (service *Service) HybridSearch(ctx context.Context, request HybridSearchRe
 		parentCandidateLimit = min(options.topK*hybridRerankMultiplier, maxSearchTopK)
 	}
 	queryTopK := dividedCandidateLimit(parentCandidateLimit, len(queries))
-	childLimit := searchChildCandidateLimit(queryTopK)
+	childLimit := searchChildCandidateLimit(queryTopK, options.childCandidateMultiplier, options.maxChildCandidates)
 	var vectorHits []domain.SearchHit
 	if vectorWeight > 0 {
 		if service.embedder == nil {
@@ -379,7 +605,7 @@ func (service *Service) HybridSearch(ctx context.Context, request HybridSearchRe
 
 	hits := fuseChildHits(vectorHits, keywordHits, vectorWeight, keywordWeight)
 	applySoftWeighting(hits, service.options.SoftWeighting, time.Now().UTC())
-	result, err = service.searchParents(ctx, options.collection, hits, parentCandidateLimit, options.evidenceLimit, domain.SearchModeHybrid)
+	result, err = service.searchParents(ctx, options.collection, hits, parentCandidateLimit, options.evidenceLimit, options.deferredPayload, domain.SearchModeHybrid)
 	if err != nil {
 		return SearchResult{}, err
 	}

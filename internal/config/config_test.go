@@ -28,7 +28,7 @@ func TestDefaultIngestionAndSummaryConfigIsValid(t *testing.T) {
 		t.Fatalf("unexpected default lexical config: %#v", config.Lexical)
 	}
 	quantization := config.Vector.Qdrant.ScalarQuantization
-	if config.Vector.Qdrant.HNSWEf != 0 || !config.Vector.Qdrant.OnDisk || !config.Vector.Qdrant.HNSWOnDisk || !config.Vector.Qdrant.OnDiskPayload ||
+	if config.Vector.Qdrant.HNSWEf != 64 || !config.Vector.Qdrant.OnDisk || !config.Vector.Qdrant.HNSWOnDisk || !config.Vector.Qdrant.OnDiskPayload ||
 		quantization.Enabled || quantization.Quantile != 0.99 || quantization.AlwaysRAM || !quantization.Rescore {
 		t.Fatalf("unexpected default qdrant storage config: %#v", config.Vector.Qdrant)
 	}
@@ -37,6 +37,9 @@ func TestDefaultIngestionAndSummaryConfigIsValid(t *testing.T) {
 	}
 	if !config.Embedding.Cache.Enabled || config.Embedding.Cache.MaxEntries != 10000 {
 		t.Fatalf("unexpected default embedding cache: %#v", config.Embedding.Cache)
+	}
+	if !config.Retrieval.DeferredPayload || config.Retrieval.ChildCandidateMultiplier != 8 || config.Retrieval.MaxChildCandidates != 1000 || config.Retrieval.RoutedSearchMode != "always" {
+		t.Fatalf("unexpected default retrieval tuning: %#v", config.Retrieval)
 	}
 	if !config.Retrieval.SoftWeighting.Enabled || config.Retrieval.SoftWeighting.MaximumMultiplier != 1.3 {
 		t.Fatalf("unexpected default soft weighting: %#v", config.Retrieval.SoftWeighting)
@@ -96,6 +99,19 @@ func TestLoadAndValidateQdrantHNSWEf(t *testing.T) {
 	}
 }
 
+func TestLoadAndValidateRetrievalTuning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "service.toml")
+	if err := os.WriteFile(path, []byte("[retrieval]\ndeferred_payload = false\nchild_candidate_multiplier = 3\nmax_child_candidates = 250\nrouted_search_mode = \"adaptive\"\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	config, err := Load(path)
+	if err != nil {
+		t.Fatalf("load retrieval config: %v", err)
+	}
+	if config.Retrieval.DeferredPayload || config.Retrieval.ChildCandidateMultiplier != 3 || config.Retrieval.MaxChildCandidates != 250 || config.Retrieval.RoutedSearchMode != "adaptive" {
+		t.Fatalf("unexpected retrieval config: %#v", config.Retrieval)
+	}
+}
 func TestValidateRejectsInvalidOptionalRetrievalFeatures(t *testing.T) {
 	config := Default()
 	config.Embedding.Cache.TTL.Duration = 0
@@ -107,6 +123,24 @@ func TestValidateRejectsInvalidOptionalRetrievalFeatures(t *testing.T) {
 	config.QueryUnderstanding.Enabled = true
 	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "query_understanding") {
 		t.Fatalf("unexpected query understanding validation error: %v", err)
+	}
+
+	config = Default()
+	config.Retrieval.ChildCandidateMultiplier = 0
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "child_candidate_multiplier") {
+		t.Fatalf("unexpected child candidate validation error: %v", err)
+	}
+
+	config = Default()
+	config.Retrieval.MaxChildCandidates = 0
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "max_child_candidates") {
+		t.Fatalf("unexpected max child candidates validation error: %v", err)
+	}
+
+	config = Default()
+	config.Retrieval.RoutedSearchMode = "sometimes"
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "routed_search_mode") {
+		t.Fatalf("unexpected routed search mode validation error: %v", err)
 	}
 
 	config = Default()

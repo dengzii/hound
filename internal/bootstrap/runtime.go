@@ -57,6 +57,12 @@ func New(configValue config.Config, logger *slog.Logger) (*Runtime, error) {
 				MinConfidence: configValue.QueryUnderstanding.MinConfidence,
 				MaxSubQueries: configValue.QueryUnderstanding.MaxSubQueries,
 			},
+			Retrieval: application.RetrievalOptions{
+				DeferredPayload:          configValue.Retrieval.DeferredPayload,
+				ChildCandidateMultiplier: configValue.Retrieval.ChildCandidateMultiplier,
+				MaxChildCandidates:       configValue.Retrieval.MaxChildCandidates,
+				RoutedSearchMode:         application.RoutedSearchMode(configValue.Retrieval.RoutedSearchMode),
+			},
 			SoftWeighting: application.SoftWeightingOptions{
 				Enabled:           configValue.Retrieval.SoftWeighting.Enabled,
 				QualityWeight:     configValue.Retrieval.SoftWeighting.QualityWeight,

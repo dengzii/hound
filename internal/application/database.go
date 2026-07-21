@@ -51,11 +51,15 @@ func (service *Service) ListCollections(ctx context.Context) (ListCollectionsRes
 	}, nil
 }
 
-func (service *Service) DatabaseStatus(ctx context.Context) (DatabaseStatusResult, error) {
+func (service *Service) DatabaseStatus(ctx context.Context, request DatabaseStatusRequest) (DatabaseStatusResult, error) {
+	collection := strings.TrimSpace(request.Collection)
+	if collection == "" {
+		collection = strings.TrimSpace(service.options.DefaultCollection)
+	}
 	result := DatabaseStatusResult{
 		Status:     "unavailable",
 		Driver:     service.options.VectorDriver,
-		Collection: service.options.DefaultCollection,
+		Collection: collection,
 		Metric:     service.options.VectorMetric,
 		Dimensions: service.options.EmbeddingDimensions,
 		CheckedAt:  time.Now().UTC(),
@@ -68,7 +72,7 @@ func (service *Service) DatabaseStatus(ctx context.Context) (DatabaseStatusResul
 		result.Detail = err.Error()
 		return result, nil
 	}
-	stats, err := service.vectorStore.Stats(ctx, service.options.DefaultCollection)
+	stats, err := service.vectorStore.Stats(ctx, collection)
 	if err != nil {
 		result.Status = "degraded"
 		result.Detail = err.Error()

@@ -83,7 +83,7 @@ function DatabaseSummary({ data }) {
     </div>
     <dl class="database-grid">
       <div><dt>Driver</dt><dd>${databaseDriverLabel(data?.driver)}</dd></div>
-      <div><dt>Default Collection</dt><dd>${data?.collection || "—"}</dd></div>
+      <div><dt>Collection</dt><dd>${data?.collection || "—"}</dd></div>
       <div><dt>Distance Metric</dt><dd>${data?.metric || "—"}</dd></div>
       <div><dt>Dimensions</dt><dd>${data?.dimensions ? numberFormatter.format(data.dimensions) : "—"}</dd></div>
       <div><dt>Points</dt><dd>${numberFormatter.format(data?.points_count ?? 0)}</dd></div>
@@ -97,6 +97,7 @@ function DatabaseSummary({ data }) {
 
 export function DatabaseManager({ active, collectionCatalog, onCollectionsRefresh }) {
   const dashboardLoaded = useRef(false);
+  const statusRequestRef = useRef(0);
   const recordsLoadingRef = useRef(false);
   const [statusData, setStatusData] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -109,17 +110,30 @@ export function DatabaseManager({ active, collectionCatalog, onCollectionsRefres
   const [cursorHistory, setCursorHistory] = useState([]);
   const [filters, setFilters] = useState(initialFilters);
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (targetCollection = "") => {
+    const requestID = statusRequestRef.current + 1;
+    statusRequestRef.current = requestID;
+    const selectedCollection = targetCollection.trim();
     setStatusLoading(true);
+    setStatusData({ collection: selectedCollection });
     try {
-      const response = await fetch("/api/v1/admin/database");
+      const parameters = new URLSearchParams();
+      if (selectedCollection) parameters.set("collection", selectedCollection);
+      const query = parameters.toString();
+      const response = await fetch(`/api/v1/admin/database${query ? `?${query}` : ""}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error?.message || `HTTP ${response.status}`);
+      if (requestID !== statusRequestRef.current) return;
       setStatusData(data);
     } catch (error) {
-      setStatusData({ status: "unavailable", detail: `Status check failed: ${error.message}` });
+      if (requestID !== statusRequestRef.current) return;
+      setStatusData({
+        status: "unavailable",
+        collection: selectedCollection,
+        detail: `Status check failed: ${error.message}`,
+      });
     } finally {
-      setStatusLoading(false);
+      if (requestID === statusRequestRef.current) setStatusLoading(false);
     }
   }, []);
 
@@ -160,17 +174,25 @@ export function DatabaseManager({ active, collectionCatalog, onCollectionsRefres
   }, [active, loadRecords, loadStatus]);
 
   const refreshDashboard = async () => {
-    await Promise.all([loadStatus(), loadRecords(cursor, cursorHistory, filters), onCollectionsRefresh()]);
+    await Promise.all([loadStatus(filters.collection), loadRecords(cursor, cursorHistory, filters), onCollectionsRefresh()]);
   };
 
   const queryRecords = (event) => {
     event.preventDefault();
-    loadRecords("", [], filters);
+    Promise.all([loadStatus(filters.collection), loadRecords("", [], filters)]);
   };
 
   const resetFilters = () => {
     setFilters(initialFilters);
+    loadStatus(initialFilters.collection);
     loadRecords("", [], initialFilters);
+  };
+
+  const selectCollection = (value) => {
+    const nextFilters = { ...filters, collection: value };
+    setFilters(nextFilters);
+    loadStatus(value);
+    loadRecords("", [], nextFilters);
   };
 
   const previousPage = () => {
@@ -204,7 +226,7 @@ export function DatabaseManager({ active, collectionCatalog, onCollectionsRefres
       }
       recordsLoadingRef.current = false;
       setRecordsLoading(false);
-      await Promise.all([loadStatus(), loadRecords("", [], filters)]);
+      await Promise.all([loadStatus(collection), loadRecords("", [], filters)]);
     } catch (error) {
       setRecordsError(`Delete failed: ${error.message}`);
     } finally {
@@ -242,7 +264,7 @@ export function DatabaseManager({ active, collectionCatalog, onCollectionsRefres
             <form class="database-record-toolbar" onSubmit=${queryRecords}>
               <label><span>Collection</span>
                 <${CollectionSelect} catalog=${collectionCatalog} disabled=${recordsLoading} value=${filters.collection}
-                  onChange=${(value) => setFilters((current) => ({ ...current, collection: value }))} /></label>
+                  onChange=${selectCollection} /></label>
               <label><span>Record type</span>
                 <select disabled=${recordsLoading} value=${filters.kind}
                   onChange=${(event) => setFilters((current) => ({ ...current, kind: event.currentTarget.value }))}>

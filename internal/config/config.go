@@ -184,7 +184,11 @@ type QueryUnderstandingConfig struct {
 }
 
 type RetrievalConfig struct {
-	SoftWeighting SoftWeightingConfig `toml:"soft_weighting"`
+	DeferredPayload          bool                `toml:"deferred_payload"`
+	ChildCandidateMultiplier int                 `toml:"child_candidate_multiplier"`
+	MaxChildCandidates       int                 `toml:"max_child_candidates"`
+	RoutedSearchMode         string              `toml:"routed_search_mode"`
+	SoftWeighting            SoftWeightingConfig `toml:"soft_weighting"`
 }
 
 type SoftWeightingConfig struct {
@@ -288,6 +292,7 @@ func Default() Config {
 			Qdrant: QdrantConfig{
 				URL:           "http://127.0.0.1:6333",
 				Timeout:       Duration{Duration: 10 * time.Second},
+				HNSWEf:        64,
 				OnDisk:        true,
 				HNSWOnDisk:    true,
 				OnDiskPayload: true,
@@ -324,12 +329,15 @@ func Default() Config {
 			Enabled: false, Provider: "openai-compatible", Timeout: Duration{Duration: 20 * time.Second},
 			RuleFallback: true, MinConfidence: 0.6, MaxSubQueries: 3,
 		},
-		Retrieval: RetrievalConfig{SoftWeighting: SoftWeightingConfig{
-			Enabled: true, QualityWeight: 0.12, FreshnessWeight: 0.08,
-			FreshnessHalfLife: Duration{Duration: 30 * 24 * time.Hour},
-			OfficialWeight:    0.12, PublishedWeight: 0.06, CommunityWeight: 0.02, GeneratedWeight: -0.05,
-			MinimumMultiplier: 0.8, MaximumMultiplier: 1.3,
-		}},
+		Retrieval: RetrievalConfig{
+			DeferredPayload: true, ChildCandidateMultiplier: 8, MaxChildCandidates: 1000, RoutedSearchMode: "always",
+			SoftWeighting: SoftWeightingConfig{
+				Enabled: true, QualityWeight: 0.12, FreshnessWeight: 0.08,
+				FreshnessHalfLife: Duration{Duration: 30 * 24 * time.Hour},
+				OfficialWeight:    0.12, PublishedWeight: 0.06, CommunityWeight: 0.02, GeneratedWeight: -0.05,
+				MinimumMultiplier: 0.8, MaximumMultiplier: 1.3,
+			},
+		},
 		Rerank: RerankConfig{
 			Enabled:  false,
 			Provider: "openai-compatible",

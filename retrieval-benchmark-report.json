@@ -1,0 +1,112 @@
+{
+  "started_at": "2026-07-21T06:28:26.673427Z",
+  "finished_at": "2026-07-21T06:28:46.1254312Z",
+  "service_url": "http://192.168.0.18:8080",
+  "dataset": "./cmd/retrieval-benchmark/testdata/wikipedia-zh-smoke.jsonl",
+  "queries": 17,
+  "repeat": 3,
+  "warmup": 1,
+  "top_k": 10,
+  "cutoffs": [
+    1,
+    3,
+    10
+  ],
+  "hnsw_ef": 64,
+  "scenarios": [
+    {
+      "mode": "vector",
+      "concurrency": 1,
+      "requests": 51,
+      "successful": 51,
+      "errors": 0,
+      "error_rate": 0,
+      "elapsed_ms": 2354.7317,
+      "throughput_rps": 21.658518463058872,
+      "latency": {
+        "min_ms": 37.8101,
+        "mean_ms": 43.846109,
+        "p50_ms": 43.9131,
+        "p95_ms": 48.1121,
+        "p99_ms": 49.5934,
+        "max_ms": 49.5934
+      },
+      "quality": [
+        {
+          "k": 1,
+          "recall": 0.7549019607843137,
+          "precision": 1,
+          "hit_rate": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        {
+          "k": 3,
+          "recall": 1,
+          "precision": 0.5098039215686274,
+          "hit_rate": 1,
+          "mrr": 1,
+          "ndcg": 0.9952776934793051
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.15294117647058822,
+          "hit_rate": 1,
+          "mrr": 1,
+          "ndcg": 0.9952776934793051
+        }
+      ],
+      "status_codes": {
+        "200": 51
+      }
+    },
+    {
+      "mode": "hybrid",
+      "concurrency": 1,
+      "requests": 51,
+      "successful": 51,
+      "errors": 0,
+      "error_rate": 0,
+      "elapsed_ms": 11724.2117,
+      "throughput_rps": 4.3499726297163335,
+      "latency": {
+        "min_ms": 96.7284,
+        "mean_ms": 227.268431,
+        "p50_ms": 183.0688,
+        "p95_ms": 481.8572,
+        "p99_ms": 490.9915,
+        "max_ms": 490.9915
+      },
+      "quality": [
+        {
+          "k": 1,
+          "recall": 0.5490196078431373,
+          "precision": 0.7647058823529411,
+          "hit_rate": 0.7647058823529411,
+          "mrr": 0.7647058823529411,
+          "ndcg": 0.7647058823529411
+        },
+        {
+          "k": 3,
+          "recall": 0.9117647058823529,
+          "precision": 0.45098039215686275,
+          "hit_rate": 1,
+          "mrr": 0.8627450980392157,
+          "ndcg": 0.8314217098442904
+        },
+        {
+          "k": 10,
+          "recall": 1,
+          "precision": 0.15294117647058822,
+          "hit_rate": 1,
+          "mrr": 0.8627450980392157,
+          "ndcg": 0.8737554317360581
+        }
+      ],
+      "status_codes": {
+        "200": 51
+      }
+    }
+  ]
+}

@@ -26,7 +26,7 @@ type API interface {
 	AgenticSearch(context.Context, AgenticSearchRequest) (AgenticSearchResult, error)
 	AgenticFetch(context.Context, AgenticFetchRequest) (AgenticFetchResult, error)
 	ListCollections(context.Context) (ListCollectionsResult, error)
-	DatabaseStatus(context.Context) (DatabaseStatusResult, error)
+	DatabaseStatus(context.Context, DatabaseStatusRequest) (DatabaseStatusResult, error)
 	ListDatabaseRecords(context.Context, ListDatabaseRecordsRequest) (ListDatabaseRecordsResult, error)
 	DeleteDatabaseRecord(context.Context, DeleteDatabaseRecordRequest) error
 	DeleteDatabaseDocument(context.Context, DeleteDatabaseDocumentRequest) error
@@ -50,6 +50,21 @@ type Dependencies struct {
 	Metrics           *observability.Registry
 }
 
+type RoutedSearchMode string
+
+const (
+	RoutedSearchAlways   RoutedSearchMode = "always"
+	RoutedSearchAdaptive RoutedSearchMode = "adaptive"
+	RoutedSearchDisabled RoutedSearchMode = "disabled"
+)
+
+type RetrievalOptions struct {
+	DeferredPayload          bool
+	ChildCandidateMultiplier int
+	MaxChildCandidates       int
+	RoutedSearchMode         RoutedSearchMode
+}
+
 type Options struct {
 	VectorDriver        string
 	DefaultCollection   string
@@ -64,6 +79,7 @@ type Options struct {
 	Summary             SummaryOptions
 	EmbeddingCache      EmbeddingCacheOptions
 	QueryUnderstanding  QueryUnderstandingServiceOptions
+	Retrieval           RetrievalOptions
 	SoftWeighting       SoftWeightingOptions
 }
 
@@ -103,6 +119,7 @@ type Service struct {
 
 func NewService(dependencies Dependencies) *Service {
 	dependencies.Options.Summary = normalizeSummaryOptions(dependencies.Options.Summary)
+	dependencies.Options.Retrieval = normalizeRetrievalOptions(dependencies.Options.Retrieval)
 	if dependencies.Options.QueryUnderstanding.MaxSubQueries <= 0 {
 		dependencies.Options.QueryUnderstanding.MaxSubQueries = 3
 	}
@@ -133,6 +150,29 @@ func NewService(dependencies Dependencies) *Service {
 		Metrics:      dependencies.Metrics,
 	})
 	return service
+}
+
+func normalizeRetrievalOptions(options RetrievalOptions) RetrievalOptions {
+	if options.ChildCandidateMultiplier <= 0 {
+		options.ChildCandidateMultiplier = childCandidateMultiplier
+	}
+	if options.MaxChildCandidates <= 0 {
+		options.MaxChildCandidates = maxSearchChildCandidates
+	}
+	options.RoutedSearchMode = RoutedSearchMode(strings.ToLower(strings.TrimSpace(string(options.RoutedSearchMode))))
+	if options.RoutedSearchMode == "" {
+		options.RoutedSearchMode = RoutedSearchAlways
+	}
+	return options
+}
+
+func validRoutedSearchMode(mode RoutedSearchMode) bool {
+	switch mode {
+	case RoutedSearchAlways, RoutedSearchAdaptive, RoutedSearchDisabled:
+		return true
+	default:
+		return false
+	}
 }
 
 func normalizeSummaryOptions(options SummaryOptions) SummaryOptions {

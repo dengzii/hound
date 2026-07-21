@@ -71,7 +71,7 @@ path = "./data/chromem"
 url = "http://qdrant:6333"
 api_key = ""
 timeout = "10s"
-hnsw_ef = 256 # 0 delegates to Qdrant; a positive request value overrides this default.
+hnsw_ef = 64 # Validated against the Wikipedia smoke and challenging retrieval benchmarks; 0 delegates to Qdrant.
 # Storage placement is applied only when Hound creates a collection; existing collections are not migrated.
 on_disk = true # Store full-precision vectors on disk.
 hnsw_on_disk = true # Store the HNSW graph on disk.
@@ -124,6 +124,13 @@ timeout = "20s"
 rule_fallback = true # Use deterministic rules when model-based understanding fails.
 min_confidence = 0.6 # Ignore model-proposed intent and rewrites below this confidence.
 max_sub_queries = 3 # Maximum model-generated retrieval subqueries.
+
+[retrieval]
+# Defer full content/metadata reads until final parent and evidence selection.
+deferred_payload = true
+child_candidate_multiplier = 8 # Child candidates per requested parent candidate.
+max_child_candidates = 1000 # Hard cap after applying the multiplier.
+routed_search_mode = "always" # always | adaptive | disabled
 
 [retrieval.soft_weighting]
 # Metadata weights are additive deltas to a 1.0 score multiplier, which is then clamped.

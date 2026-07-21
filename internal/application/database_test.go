@@ -27,6 +27,39 @@ func TestListCollectionsNormalizesStoreValues(t *testing.T) {
 	}
 }
 
+func TestDatabaseStatusUsesSelectedCollection(t *testing.T) {
+	vectorStore := &databaseStatusVectorStore{
+		ingestionVectorStoreStub: &ingestionVectorStoreStub{},
+		stats: ports.VectorStoreStats{
+			Status:              "green",
+			PointsCount:         42,
+			IndexedVectorsCount: 40,
+			SegmentsCount:       3,
+		},
+	}
+	service := NewService(Dependencies{
+		Options: Options{
+			VectorDriver:        "qdrant",
+			DefaultCollection:   "documents",
+			VectorMetric:        "cosine",
+			EmbeddingDimensions: 1024,
+		},
+		VectorStore: vectorStore,
+	})
+	defer closeIngestionTestService(t, service)
+
+	result, err := service.DatabaseStatus(context.Background(), DatabaseStatusRequest{Collection: " wikipedia "})
+	if err != nil {
+		t.Fatalf("database status: %v", err)
+	}
+	if vectorStore.statsCollection != "wikipedia" || result.Collection != "wikipedia" {
+		t.Fatalf("status did not use selected collection: store=%q result=%#v", vectorStore.statsCollection, result)
+	}
+	if result.Status != "healthy" || result.PointsCount != 42 || result.IndexedVectorsCount != 40 || result.SegmentsCount != 3 {
+		t.Fatalf("unexpected database status %#v", result)
+	}
+}
+
 type collectionListVectorStore struct {
 	*ingestionVectorStoreStub
 	values []string
@@ -34,6 +67,17 @@ type collectionListVectorStore struct {
 
 func (store *collectionListVectorStore) Collections(context.Context) ([]string, error) {
 	return append([]string(nil), store.values...), nil
+}
+
+type databaseStatusVectorStore struct {
+	*ingestionVectorStoreStub
+	statsCollection string
+	stats           ports.VectorStoreStats
+}
+
+func (store *databaseStatusVectorStore) Stats(_ context.Context, collection string) (ports.VectorStoreStats, error) {
+	store.statsCollection = collection
+	return store.stats, nil
 }
 
 func TestDatabaseDeleteKeepsVectorAndLexicalStoresInSync(t *testing.T) {

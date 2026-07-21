@@ -124,6 +124,13 @@ paths:
     get:
       operationId: databaseStatus
       summary: Inspect the selected vector database
+      parameters:
+        - in: query
+          name: collection
+          required: false
+          description: Collection to inspect; defaults to the configured collection
+          schema:
+            type: string
       responses:
         "200":
           description: Vector database status and collection statistics
@@ -956,6 +963,21 @@ components:
           type: integer
           minimum: 1
           description: Per-request Qdrant HNSW search breadth; overrides vector.qdrant.hnsw_ef when provided
+        deferred_payload:
+          type: boolean
+          description: Return minimal vector-search payloads and batch-load full final parent/evidence records; overrides retrieval.deferred_payload
+        child_candidate_multiplier:
+          type: integer
+          minimum: 1
+          description: Child candidates per requested parent candidate, capped by retrieval.max_child_candidates
+        summary_route_candidates:
+          type: integer
+          minimum: 1
+          description: Summary hits used to route child retrieval; overrides summary.route_candidates
+        routed_search_mode:
+          type: string
+          enum: [always, adaptive, disabled]
+          description: Per-request routed child strategy; adaptive skips routed child search when global results already cover enough parents
         min_score:
           type: number
         evidence_limit:

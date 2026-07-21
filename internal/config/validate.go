@@ -169,6 +169,14 @@ func (config Config) Validate() error {
 			return fmt.Errorf("query_understanding timeout, min_confidence, and max_sub_queries are invalid")
 		}
 	}
+	if config.Retrieval.ChildCandidateMultiplier <= 0 || config.Retrieval.MaxChildCandidates <= 0 {
+		return fmt.Errorf("retrieval child_candidate_multiplier and max_child_candidates must be greater than zero")
+	}
+	switch strings.ToLower(strings.TrimSpace(config.Retrieval.RoutedSearchMode)) {
+	case "always", "adaptive", "disabled":
+	default:
+		return fmt.Errorf("unsupported retrieval.routed_search_mode %q", config.Retrieval.RoutedSearchMode)
+	}
 	softWeighting := config.Retrieval.SoftWeighting
 	if softWeighting.Enabled {
 		weights := []float64{

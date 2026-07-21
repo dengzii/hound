@@ -1,5 +1,5 @@
 import { chunkingDefaultsForDocumentType, endpoints, fieldHelp, fieldLabel, optionSets } from "../endpoints.js";
-import { html, useEffect, useRef, useState } from "../ui.js";
+import { html, useRef, useState } from "../ui.js";
 import { cloneValue, compactPayload, FormError, readResponse } from "../utils.js";
 import { ApiResponseContent } from "./ApiResponse.js";
 import { CollectionSelect, Placeholder, StatusBadge } from "./common.js";
@@ -350,7 +350,7 @@ function RequestField({ fieldKey, value, path, endpointID, collectionCatalog, on
 
 export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectionsStale }) {
   const drafts = useRef(new Map());
-  const [selectedID, setSelectedID] = useState("documents");
+  const [selectedID, setSelectedID] = useState("search");
   const selectedEndpoint = endpoints.find((endpoint) => endpoint.id === selectedID) ?? endpoints[0];
   const [formValue, setFormValue] = useState(() => cloneValue(selectedEndpoint.body));
   const [pending, setPending] = useState(false);
@@ -484,8 +484,14 @@ export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectio
 
       <div class="api-layout">
         <section class="workspace-section request-panel">
-          <header class="panel-header"><h2>Request</h2>
-            <button class="tertiary-button" type="button" disabled=${pending} onClick=${resetRequest}>Reset</button>
+          <header class="panel-header">
+            <h2>Request</h2>
+            <div class="panel-header-actions">
+              <button class="tertiary-button" type="button" disabled=${pending} onClick=${resetRequest}>Reset</button>
+              <button class="primary-button" form="api-test-form" type="submit" disabled=${pending}>
+                ${pending ? "Sending…" : "Request"}
+              </button>
+            </div>
           </header>
           <form id="api-test-form" class="api-test-form" onSubmit=${executeRequest}>
             <section id="request-fields" class="structured-request-fields" aria-label="Request parameters">
@@ -494,10 +500,6 @@ export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectio
                 : html`<${RequestObjectFields} value=${formValue} endpointID=${selectedID}
                     collectionCatalog=${collectionCatalog} onChange=${updateField} onArrayAction=${mutateArray} />`}
             </section>
-            <${RequestPreview} value=${formValue} endpoint=${selectedEndpoint} />
-            <div class="form-actions">
-              <button class="primary-button" type="submit" disabled=${pending}>${pending ? "Sending…" : "Send request"}</button>
-            </div>
           </form>
         </section>
 
@@ -507,29 +509,5 @@ export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectio
         </section>
       </div>
     </section>
-  `;
-}
-
-function RequestPreview({ value, endpoint }) {
-  const [open, setOpen] = useState(false);
-  const [preview, setPreview] = useState("");
-
-  useEffect(() => {
-    if (!open || endpoint.body === null) {
-      setPreview("");
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      setPreview(JSON.stringify(buildRequestPayload(value, endpoint, false), null, 2));
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [open, value, endpoint]);
-
-  if (endpoint.body === null) return null;
-  return html`
-    <details class="request-preview" onToggle=${(event) => setOpen(event.currentTarget.open)}>
-      <summary>Preview request JSON</summary>
-      ${open && html`<pre id="request-preview">${preview}</pre>`}
-    </details>
   `;
 }

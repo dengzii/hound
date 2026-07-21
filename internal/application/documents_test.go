@@ -893,6 +893,7 @@ type ingestionVectorStoreStub struct {
 	records          []ports.VectorRecord
 	deletes          []ports.DeleteSelector
 	queries          []ports.VectorQuery
+	getQueries       [][]string
 	searchHits       []domain.SearchHit
 	searchHitsByKind map[ports.VectorRecordKind][]domain.SearchHit
 	routedSearchHits []domain.SearchHit
@@ -940,6 +941,7 @@ func (store *ingestionVectorStoreStub) Search(_ context.Context, query ports.Vec
 func (store *ingestionVectorStoreStub) Get(_ context.Context, _ string, ids []string) ([]domain.SearchHit, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	store.getQueries = append(store.getQueries, append([]string(nil), ids...))
 	recordsByID := make(map[string]ports.VectorRecord, len(store.records))
 	for _, record := range store.records {
 		recordsByID[record.ID] = record

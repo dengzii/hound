@@ -72,7 +72,13 @@ func (handler *handler) understandQuery(contextValue *gin.Context) {
 }
 
 func (handler *handler) databaseStatus(contextValue *gin.Context) {
-	result, err := handler.api.DatabaseStatus(contextValue.Request.Context())
+	query, ok := handler.databaseQuery(contextValue, "collection")
+	if !ok {
+		return
+	}
+	result, err := handler.api.DatabaseStatus(contextValue.Request.Context(), application.DatabaseStatusRequest{
+		Collection: query.Get("collection"),
+	})
 	if err != nil {
 		handler.writeApplicationError(contextValue, err)
 		return

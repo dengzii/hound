@@ -15,7 +15,7 @@
   --warning-background: #fff8e6;
   --danger: #b42318;
   --danger-background: #fef3f2;
-  --workspace-content-width: 1440px;
+  --workspace-content-width: 1680px;
   --workspace-inline-padding: clamp(16px, 2.4vw, 30px);
   font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--text);
@@ -56,24 +56,31 @@ button {
 
 .app-shell {
   height: 100%;
-  display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
-.app-sidebar {
-  min-height: 0;
-  padding: 18px 14px 14px;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  color: #d8dfeb;
-  background: #111827;
+.app-header {
+  min-height: 64px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
 }
 
-.sidebar-brand {
+.app-header-inner {
+  width: 100%;
+  max-width: var(--workspace-content-width);
+  min-height: 64px;
+  margin: 0 auto;
+  padding: 0 var(--workspace-inline-padding);
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+}
+
+.header-brand {
   height: 42px;
-  padding: 0 8px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -99,117 +106,51 @@ button {
 }
 
 .brand-copy strong {
-  color: #f8fafc;
+  color: var(--text);
   font-size: 14px;
   letter-spacing: 0;
 }
 
-.brand-copy small {
-  color: #8793a7;
-  font-size: 10px;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-.sidebar-navigation {
-  margin-top: 22px;
-  display: grid;
-  gap: 4px;
-}
-
-.nav-item {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 10px;
+.top-navigation {
+  height: 40px;
+  padding: 3px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  border: 0;
-  border-radius: 7px;
-  color: #9ba7ba;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
+
+.tab-nav-item {
+  height: 32px;
+  min-width: 84px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-secondary);
   background: transparent;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: left;
-  transition: color 120ms ease, background 120ms ease;
-}
-
-.nav-item:hover {
-  color: #f8fafc;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.nav-item.active {
-  color: #ffffff;
-  background: rgba(37, 99, 235, 0.22);
-}
-
-.nav-icon {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-}
-
-.nav-icon svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
-.nav-icon circle {
-  fill: currentColor;
-  stroke: none;
-}
-
-.nav-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
   white-space: nowrap;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.sidebar-footer {
-  margin-top: auto;
-  padding: 14px 10px 2px;
-  color: #64748b;
-  font: 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+.tab-nav-item:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.72);
 }
 
-.app-workspace {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.app-header {
-  min-height: 72px;
-  padding: 0 max(
-    var(--workspace-inline-padding),
-    calc((100% - var(--workspace-content-width)) / 2 + var(--workspace-inline-padding))
-  );
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.94);
-}
-
-.page-heading {
-  min-width: 0;
-}
-
-.page-heading h1 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 680;
-  letter-spacing: 0;
+.tab-nav-item.active {
+  color: var(--primary);
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .database-dot {
@@ -232,7 +173,7 @@ button {
   background: var(--warning);
 }
 
-.nav-item:focus-visible,
+.tab-nav-item:focus-visible,
 .primary-button:focus-visible,
 .secondary-button:focus-visible,
 .tertiary-button:focus-visible,
@@ -302,6 +243,21 @@ button {
   margin: 0;
   font-size: 14px;
   font-weight: 650;
+}
+
+.panel-header-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 104px);
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-header-actions > button {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
 }
 
 .api-layout {
@@ -1046,14 +1002,6 @@ button {
   opacity: 0.7;
 }
 
-.request-preview {
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface-subtle);
-}
-
-.request-preview summary,
 .raw-response-details summary {
   padding: 9px 11px;
   cursor: pointer;
@@ -1061,18 +1009,6 @@ button {
   font-size: 11px;
   font-weight: 600;
   user-select: none;
-}
-
-.request-preview pre {
-  max-height: 260px;
-  margin: 0;
-  padding: 11px;
-  overflow: auto;
-  border-top: 1px solid var(--border);
-  color: #344054;
-  background: var(--surface);
-  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
-  white-space: pre;
 }
 
 .form-actions {
@@ -2714,25 +2650,22 @@ button {
 }
 
 @media (max-width: 720px) {
-  .app-shell {
-    grid-template-columns: 72px minmax(0, 1fr);
+  .app-header-inner {
+    padding-right: 16px;
+    padding-left: 16px;
+    gap: 12px;
   }
 
-  .app-sidebar {
-    padding: 16px 10px 12px;
+  .top-navigation {
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
-  .sidebar-brand,
-  .nav-item {
-    justify-content: center;
-    padding-right: 0;
-    padding-left: 0;
-  }
-
-  .brand-copy,
-  .nav-label,
-  .sidebar-footer {
-    display: none;
+  .tab-nav-item {
+    min-width: 0;
+    padding-right: 10px;
+    padding-left: 10px;
+    flex: 1 1 0;
   }
 
   .page-content {
@@ -2743,8 +2676,28 @@ button {
 
 @media (max-width: 560px) {
   .app-header {
-    min-height: 64px;
-    padding: 10px 16px;
+    min-height: 100px;
+  }
+
+  .app-header-inner {
+    min-height: 100px;
+    padding-top: 8px;
+    display: grid;
+    grid-template-rows: 32px 52px;
+    gap: 0;
+  }
+
+  .header-brand {
+    height: 32px;
+  }
+
+  .top-navigation {
+    width: 100%;
+  }
+
+  .tab-nav-item {
+    padding-right: 6px;
+    padding-left: 6px;
   }
 
   .database-grid,

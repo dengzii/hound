@@ -22,6 +22,7 @@ type Registry struct {
 	httpRequests       map[string]*series
 	embeddings         map[string]*series
 	retrievals         map[string]*series
+	retrievalStages    map[string]*series
 	queryUnderstanding map[string]*series
 	ingestions         map[string]*series
 	cacheHits          uint64
@@ -34,6 +35,7 @@ func NewRegistry() *Registry {
 		httpRequests:       make(map[string]*series),
 		embeddings:         make(map[string]*series),
 		retrievals:         make(map[string]*series),
+		retrievalStages:    make(map[string]*series),
 		queryUnderstanding: make(map[string]*series),
 		ingestions:         make(map[string]*series),
 	}
@@ -63,6 +65,13 @@ func (registry *Registry) RecordRetrieval(mode, outcome string, duration time.Du
 		return
 	}
 	registry.observe(registry.retrievals, labels("mode", mode, "outcome", outcome), duration)
+}
+
+func (registry *Registry) RecordRetrievalStage(stage, outcome string, duration time.Duration) {
+	if registry == nil {
+		return
+	}
+	registry.observe(registry.retrievalStages, labels("stage", stage, "outcome", outcome), duration)
 }
 
 func (registry *Registry) RecordQueryUnderstanding(source, outcome string, duration time.Duration) {
@@ -111,6 +120,7 @@ func (registry *Registry) ServeHTTP(writer http.ResponseWriter, _ *http.Request)
 	writeObserved(writer, "hound_http_requests", "HTTP requests handled by Hound", registry.httpRequests)
 	writeObserved(writer, "hound_embedding_requests", "Embedding requests handled by Hound", registry.embeddings)
 	writeObserved(writer, "hound_search_requests", "Retrieval requests handled by Hound", registry.retrievals)
+	writeObserved(writer, "hound_search_stage_requests", "Retrieval stages handled by Hound", registry.retrievalStages)
 	writeObserved(writer, "hound_query_understanding_requests", "Query understanding requests handled by Hound", registry.queryUnderstanding)
 	writeObserved(writer, "hound_ingestion_tasks", "Ingestion task terminal outcomes", registry.ingestions)
 	writeCounter(writer, "hound_embedding_cache_hits_total", "Embedding cache hits", registry.cacheHits)

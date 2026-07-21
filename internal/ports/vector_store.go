@@ -15,10 +15,16 @@ type CollectionSpec struct {
 
 type VectorRecordKind string
 
+type VectorPayloadMode string
+
 const (
 	VectorRecordChild   VectorRecordKind = "child"
 	VectorRecordParent  VectorRecordKind = "parent"
 	VectorRecordSummary VectorRecordKind = "summary"
+
+	VectorPayloadFull      VectorPayloadMode = "full"
+	VectorPayloadCandidate VectorPayloadMode = "candidate"
+	VectorPayloadIdentity  VectorPayloadMode = "identity"
 )
 
 type VectorRecord struct {
@@ -43,6 +49,7 @@ type VectorQuery struct {
 	Filter      domain.Filter
 	RecordKind  VectorRecordKind
 	DocumentIDs []string
+	PayloadMode VectorPayloadMode
 }
 
 type VectorListQuery struct {

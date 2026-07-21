@@ -145,6 +145,10 @@ func (store *Store) Search(ctx context.Context, queryValue ports.VectorQuery) ([
 	if queryValue.HNSWEf != nil && *queryValue.HNSWEf <= 0 {
 		return nil, fmt.Errorf("qdrant search hnsw_ef must be greater than zero")
 	}
+	withPayload, err := vectorPayloadSelector(queryValue.PayloadMode)
+	if err != nil {
+		return nil, err
+	}
 	filter, err := buildMetadataFilter(queryValue.Filter)
 	if err != nil {
 		return nil, err
@@ -184,13 +188,13 @@ func (store *Store) Search(ctx context.Context, queryValue ports.VectorQuery) ([
 		Limit          int            `json:"limit"`
 		Params         *searchParams  `json:"params,omitempty"`
 		ScoreThreshold *float64       `json:"score_threshold,omitempty"`
-		WithPayload    bool           `json:"with_payload"`
+		WithPayload    any            `json:"with_payload"`
 		WithVector     bool           `json:"with_vector"`
 	}{
 		Vector:      queryValue.Vector,
 		Filter:      filter,
 		Limit:       queryValue.TopK,
-		WithPayload: false,
+		WithPayload: withPayload,
 		WithVector:  false,
 	}
 	hnswEf := store.hnswEf
@@ -216,28 +220,40 @@ func (store *Store) Search(ctx context.Context, queryValue ports.VectorQuery) ([
 	if err := store.do(ctx, http.MethodPost, path, nil, body, &response); err != nil {
 		return nil, fmt.Errorf("search qdrant points: %w", err)
 	}
-	pointIDs := make([]string, len(response.Result))
-	for index, point := range response.Result {
-		pointIDs[index] = rawPointID(point.ID)
-	}
-	payloadPoints, err := store.retrievePoints(ctx, queryValue.Collection, pointIDs)
-	if err != nil {
-		return nil, fmt.Errorf("load qdrant search payloads: %w", err)
-	}
-	payloadByID := make(map[string]scoredPoint, len(payloadPoints))
-	for _, point := range payloadPoints {
-		payloadByID[rawPointID(point.ID)] = point
-	}
 	hits := make([]domain.SearchHit, 0, len(response.Result))
 	for _, point := range response.Result {
-		payloadPoint, exists := payloadByID[rawPointID(point.ID)]
-		if !exists {
-			continue
-		}
-		payloadPoint.Score = point.Score
-		hits = append(hits, searchHit(payloadPoint))
+		hits = append(hits, searchHit(point))
 	}
 	return hits, nil
+}
+
+type payloadSelector struct {
+	Include []string `json:"include"`
+}
+
+func vectorPayloadSelector(mode ports.VectorPayloadMode) (any, error) {
+	switch mode {
+	case "", ports.VectorPayloadFull:
+		return true, nil
+	case ports.VectorPayloadIdentity:
+		return payloadSelector{Include: []string{
+			internalPayloadKey + ".id",
+			internalPayloadKey + ".document_id",
+		}}, nil
+	case ports.VectorPayloadCandidate:
+		return payloadSelector{Include: []string{
+			internalPayloadKey + ".id",
+			internalPayloadKey + ".document_id",
+			internalPayloadKey + ".chunk_id",
+			internalPayloadKey + ".parent_id",
+			internalPayloadKey + ".record_kind",
+			"metadata.quality_score",
+			"metadata.authority",
+			"metadata.updated_at",
+		}}, nil
+	default:
+		return nil, fmt.Errorf("unsupported qdrant payload mode %q", mode)
+	}
 }
 
 type searchParams struct {

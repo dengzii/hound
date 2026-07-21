@@ -51,16 +51,20 @@ type IngestionQueueStatus struct {
 }
 
 type SearchRequest struct {
-	Collection    string                 `json:"collection,omitempty"`
-	Query         string                 `json:"query"`
-	Intent        domain.RetrievalIntent `json:"intent,omitempty"`
-	Instruction   string                 `json:"instruction,omitempty"`
-	TopK          int                    `json:"top_k,omitempty"`
-	HNSWEf        *int                   `json:"hnsw_ef,omitempty"`
-	MinScore      float64                `json:"min_score,omitempty"`
-	EvidenceLimit int                    `json:"evidence_limit,omitempty"`
-	Filter        domain.Filter          `json:"filter,omitempty"`
-	Understand    bool                   `json:"understand,omitempty"`
+	Collection               string                 `json:"collection,omitempty"`
+	Query                    string                 `json:"query"`
+	Intent                   domain.RetrievalIntent `json:"intent,omitempty"`
+	Instruction              string                 `json:"instruction,omitempty"`
+	TopK                     int                    `json:"top_k,omitempty"`
+	HNSWEf                   *int                   `json:"hnsw_ef,omitempty"`
+	MinScore                 float64                `json:"min_score,omitempty"`
+	EvidenceLimit            int                    `json:"evidence_limit,omitempty"`
+	Filter                   domain.Filter          `json:"filter,omitempty"`
+	Understand               bool                   `json:"understand,omitempty"`
+	DeferredPayload          *bool                  `json:"deferred_payload,omitempty"`
+	ChildCandidateMultiplier int                    `json:"child_candidate_multiplier,omitempty"`
+	SummaryRouteCandidates   int                    `json:"summary_route_candidates,omitempty"`
+	RoutedSearchMode         RoutedSearchMode       `json:"routed_search_mode,omitempty"`
 }
 
 type HybridSearchRequest struct {
@@ -152,6 +156,10 @@ type AgenticFetchRequest struct {
 type AgenticFetchResult struct {
 	Resource domain.FetchedResource `json:"resource"`
 	TraceID  string                 `json:"trace_id,omitempty"`
+}
+
+type DatabaseStatusRequest struct {
+	Collection string
 }
 
 type DatabaseStatusResult struct {

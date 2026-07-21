@@ -16,7 +16,16 @@ import (
 func TestVectorSearchRouteReturnsParentWithEvidence(t *testing.T) {
 	vectorStore := &httpSearchVectorStoreStub{}
 	service := application.NewService(application.Dependencies{
-		Options:     application.Options{DefaultCollection: "documents"},
+		Options: application.Options{
+			DefaultCollection: "documents",
+			Summary:           application.SummaryOptions{Enabled: true, RouteCandidates: 12},
+			Retrieval: application.RetrievalOptions{
+				DeferredPayload:          true,
+				ChildCandidateMultiplier: 8,
+				MaxChildCandidates:       1000,
+				RoutedSearchMode:         application.RoutedSearchAlways,
+			},
+		},
 		Embedder:    httpEmbedderStub{},
 		VectorStore: vectorStore,
 	})
@@ -26,7 +35,7 @@ func TestVectorSearchRouteReturnsParentWithEvidence(t *testing.T) {
 		t.Fatalf("create HTTP server: %v", err)
 	}
 
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/search", strings.NewReader(`{"query":"example","intent":"factoid","instruction":"Retrieve exact answers.","top_k":1,"hnsw_ef":321,"evidence_limit":2}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/search", strings.NewReader(`{"query":"example","intent":"factoid","instruction":"Retrieve exact answers.","top_k":1,"hnsw_ef":321,"evidence_limit":2,"deferred_payload":false,"child_candidate_multiplier":3,"summary_route_candidates":4,"routed_search_mode":"disabled"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	server.server.Handler.ServeHTTP(response, request)
@@ -48,6 +57,9 @@ func TestVectorSearchRouteReturnsParentWithEvidence(t *testing.T) {
 	}
 	if vectorStore.query.HNSWEf == nil || *vectorStore.query.HNSWEf != 321 {
 		t.Fatalf("search did not propagate hnsw_ef: %#v", vectorStore.query)
+	}
+	if vectorStore.query.TopK != 3 || vectorStore.query.PayloadMode != ports.VectorPayloadFull || len(vectorStore.query.DocumentIDs) != 0 {
+		t.Fatalf("search did not propagate retrieval request overrides: %#v", vectorStore.query)
 	}
 }
 

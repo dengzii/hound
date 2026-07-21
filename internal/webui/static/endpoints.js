@@ -61,7 +61,7 @@ export const endpoints = [
     label: "Vector Search",
     method: "POST",
     path: "/api/v1/search",
-    body: { collection: "", query: "Example query", understand: false, intent: "", instruction: "", top_k: 10, hnsw_ef: "", min_score: "", evidence_limit: 3, filter: {} },
+    body: { collection: "wikipedia", query: "Example query", understand: false, intent: "", instruction: "", top_k: 10, hnsw_ef: 128, min_score: 0.5, evidence_limit: 3, filter: {} },
   },
   {
     id: "hybrid-search",
@@ -75,8 +75,8 @@ export const endpoints = [
       intent: "",
       instruction: "",
       top_k: 10,
-      hnsw_ef: "",
-      min_score: "",
+      hnsw_ef: 128,
+      min_score: 0.5,
       evidence_limit: 3,
       filter: {},
       vector_weight: 0.7,
@@ -153,26 +153,12 @@ export function fieldLabel(key) {
 
 export function fieldHelp(key) {
   const help = {
-    collection: "Leave blank to use the server default.",
-    document_type: "Routes ingestion to documents, qa, books, wikipedia, or laws and applies the matching profile.",
     filter: 'JSON object, for example {"status":"active"}.',
     metadata: "JSON object; omitted when blank.",
-    model: "Leave blank to use the configured model.",
-    hnsw_ef: "Leave blank to use the configured Qdrant HNSW search breadth.",
-    min_score: "Leave blank to return results at any score.",
-    evidence_limit: "Maximum matching child chunks returned per parent.",
     understand: "Merge original-query recall with high-confidence query-understanding subqueries.",
     intent: "Select a controlled retrieval-task instruction; an explicit instruction takes precedence.",
     instruction: "Optional query-side instruction. Search intent templates use Qwen's Instruct/Query format.",
-    vector_weight: "Vector contribution to hybrid result fusion.",
-    keyword_weight: "Keyword contribution to hybrid result fusion.",
-    strategy: "Auto works for most content; select a format to override detection.",
-    size: "Prefilled from the selected document profile; clear to use the server default.",
-    overlap: "Prefilled from the selected document profile; must be smaller than chunk size.",
-    parent_size: "Prefilled from the selected document profile; must be at least the chunk size.",
-    max_tokens: "Optional conservative token ceiling applied in addition to the character limit.",
     content_sha256: "Optional 64-character hexadecimal content hash.",
-    safe_mode: "Leave blank to use the configured safety level.",
   };
   return help[key];
 }
