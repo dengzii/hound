@@ -14,12 +14,16 @@ const (
 	IngestionDocumentTypeQA        IngestionDocumentType = "qa"
 	IngestionDocumentTypeBook      IngestionDocumentType = "book"
 	IngestionDocumentTypeWikipedia IngestionDocumentType = "wikipedia"
+	IngestionDocumentTypeLegal     IngestionDocumentType = "legal"
 )
 
 const (
 	wikipediaChunkSize       = 600
 	wikipediaChunkOverlap    = 80
 	wikipediaParentChunkSize = 1800
+	legalChunkSize           = 800
+	legalChunkOverlap        = 80
+	legalParentChunkSize     = 2400
 )
 
 // WikipediaProfileDefaults exposes the production preprocessing and chunking
@@ -39,6 +43,10 @@ type ingestionDocumentProfile struct {
 	ContentSubtype        string
 	PreprocessingStrategy string
 	RetrievalIntents      []string
+	Domain                string
+	ChunkSize             int
+	ChunkOverlap          int
+	ParentChunkSize       int
 }
 
 var ingestionDocumentProfiles = map[IngestionDocumentType]ingestionDocumentProfile{
@@ -64,6 +72,21 @@ var ingestionDocumentProfiles = map[IngestionDocumentType]ingestionDocumentProfi
 		ContentSubtype:        "wikipedia_article",
 		PreprocessingStrategy: "wikipedia",
 		RetrievalIntents:      []string{"factoid", "definition", "conceptual", "reference"},
+		ChunkSize:             wikipediaChunkSize,
+		ChunkOverlap:          wikipediaChunkOverlap,
+		ParentChunkSize:       wikipediaParentChunkSize,
+	},
+	IngestionDocumentTypeLegal: {
+		Type:                  IngestionDocumentTypeLegal,
+		Collection:            "laws",
+		ContentType:           domain.ContentTypeDocument,
+		ContentSubtype:        "legal_document",
+		PreprocessingStrategy: "legal",
+		RetrievalIntents:      []string{"factoid", "reference"},
+		Domain:                "law",
+		ChunkSize:             legalChunkSize,
+		ChunkOverlap:          legalChunkOverlap,
+		ParentChunkSize:       legalParentChunkSize,
 	},
 }
 
@@ -75,7 +98,7 @@ func resolveIngestionDocumentProfile(value IngestionDocumentType) (ingestionDocu
 	profile, exists := ingestionDocumentProfiles[normalized]
 	if !exists {
 		return ingestionDocumentProfile{}, false, fmt.Errorf(
-			"%w: document_type must be one of document, qa, book, or wikipedia",
+			"%w: document_type must be one of document, qa, book, wikipedia, or legal",
 			domain.ErrInvalidArgument,
 		)
 	}
@@ -118,6 +141,9 @@ func applyIngestionDocumentProfile(document *domain.Document, profile ingestionD
 	}
 	document.Metadata[domain.MetadataContentType] = string(profile.ContentType)
 	document.Metadata["ingestion_document_type"] = string(profile.Type)
+	if profile.Domain != "" {
+		document.Metadata[domain.MetadataDomain] = profile.Domain
+	}
 	if profile.ContentSubtype != "" {
 		if err := requireCompatibleMetadataValue(document.Metadata, domain.MetadataContentSubtype, profile.ContentSubtype); err != nil {
 			return err
@@ -179,13 +205,13 @@ func applyIngestionProfileOptions(
 	preprocessing.Strategy = profile.PreprocessingStrategy
 	chunking.Strategy = ""
 	if chunking.Size == 0 {
-		chunking.Size = wikipediaChunkSize
+		chunking.Size = profile.ChunkSize
 		if chunking.Overlap == 0 {
-			chunking.Overlap = wikipediaChunkOverlap
+			chunking.Overlap = profile.ChunkOverlap
 		}
 	}
 	if chunking.ParentSize == 0 {
-		chunking.ParentSize = wikipediaParentChunkSize
+		chunking.ParentSize = profile.ParentChunkSize
 		if chunking.Size > chunking.ParentSize && chunking.Size <= int(^uint(0)>>1)/3 {
 			chunking.ParentSize = chunking.Size * 3
 		}

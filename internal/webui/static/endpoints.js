@@ -1,3 +1,13 @@
+const standardChunkingDefaults = { size: 800, overlap: 120, parent_size: 2400 };
+const chunkingDefaultsByDocumentType = {
+  wikipedia: { size: 600, overlap: 80, parent_size: 1800 },
+  legal: { size: 800, overlap: 80, parent_size: 2400 },
+};
+
+export function chunkingDefaultsForDocumentType(documentType) {
+  return chunkingDefaultsByDocumentType[documentType] ?? standardChunkingDefaults;
+}
+
 export const endpoints = [
   { id: "health", label: "Health Check", method: "GET", path: "/healthz", body: null },
   { id: "readiness", label: "Readiness Check", method: "GET", path: "/readyz", body: null },
@@ -12,7 +22,7 @@ export const endpoints = [
       document_type: "document",
       collection: "",
       preprocessing: { strategy: "auto" },
-      chunking: { size: "", overlap: "", parent_size: "" },
+      chunking: { ...chunkingDefaultsForDocumentType("document"), max_tokens: "" },
       documents: [{
         id: "doc-001",
         title: "Example document",
@@ -132,7 +142,7 @@ export function fieldLabel(key) {
     evidence_limit: "Evidence Limit", filter: "Filter", understand: "Understand Query", intent: "Retrieval Intent", instruction: "Embedding Instruction", vector_weight: "Vector Weight", keyword_weight: "Keyword Weight",
     rerank: "Enable Reranking", inputs: "Inputs", purpose: "Embedding Purpose", model: "Model Override", documents: "Documents",
     id: "ID", title: "Title", content: "Content", input_text: "Input Text", metadata: "Metadata", preprocessing: "Preprocessing", chunking: "Chunking",
-    strategy: "Strategy", size: "Chunk Size", overlap: "Chunk Overlap", parent_size: "Parent Size", uri: "URI",
+    strategy: "Strategy", size: "Chunk Size", overlap: "Chunk Overlap", parent_size: "Parent Size", max_tokens: "Maximum Tokens", uri: "URI",
     mime_type: "MIME Type", source: "Source", type: "Source Type", path: "Source Path", filename: "Filename",
     file_size: "File Size", content_sha256: "Content SHA-256", page: "Page", section: "Section", url: "URL",
     extract_main_text: "Extract Main Text", render_javascript: "Render JavaScript", language: "Language", region: "Region",
@@ -144,7 +154,7 @@ export function fieldLabel(key) {
 export function fieldHelp(key) {
   const help = {
     collection: "Leave blank to use the server default.",
-    document_type: "Routes ingestion to documents, qa, books, or wikipedia and applies the matching profile.",
+    document_type: "Routes ingestion to documents, qa, books, wikipedia, or laws and applies the matching profile.",
     filter: 'JSON object, for example {"status":"active"}.',
     metadata: "JSON object; omitted when blank.",
     model: "Leave blank to use the configured model.",
@@ -157,9 +167,10 @@ export function fieldHelp(key) {
     vector_weight: "Vector contribution to hybrid result fusion.",
     keyword_weight: "Keyword contribution to hybrid result fusion.",
     strategy: "Auto works for most content; select a format to override detection.",
-    size: "Leave blank to use the server default.",
-    overlap: "Optional; must be smaller than chunk size.",
-    parent_size: "Optional; must be at least the chunk size.",
+    size: "Prefilled from the selected document profile; clear to use the server default.",
+    overlap: "Prefilled from the selected document profile; must be smaller than chunk size.",
+    parent_size: "Prefilled from the selected document profile; must be at least the chunk size.",
+    max_tokens: "Optional conservative token ceiling applied in addition to the character limit.",
     content_sha256: "Optional 64-character hexadecimal content hash.",
     safe_mode: "Leave blank to use the configured safety level.",
   };
@@ -167,7 +178,7 @@ export function fieldHelp(key) {
 }
 
 export const optionSets = {
-  document_type: [["document", "Document"], ["qa", "Q&A"], ["book", "Book"], ["wikipedia", "Wikipedia"]],
+  document_type: [["document", "Document"], ["qa", "Q&A"], ["book", "Book"], ["wikipedia", "Wikipedia"], ["legal", "Legal"]],
   purpose: [["document", "Document"], ["query", "Query"]],
   intent: [
     ["", "No intent"], ["factoid", "Factoid"], ["definition", "Definition"], ["how_to", "How-to"],
@@ -177,7 +188,9 @@ export const optionSets = {
   strategy: [
     ["auto", "Auto detect"], ["plain", "Plain text / fixed width"], ["text", "Semantic text boundaries"],
     ["markdown", "Markdown sections"], ["pdf", "PDF pages"], ["word", "Word headings and paragraphs"],
-    ["xml", "XML elements"], ["wikipedia", "Wikipedia lead and sections"],
+    ["xml", "XML elements"], ["json", "JSON values"], ["jsonl", "JSON Lines records"], ["csv", "CSV rows"],
+    ["html", "HTML main content"], ["code", "Source declarations"],
+    ["wikipedia", "Wikipedia lead and sections"], ["legal", "Legal chapters and articles"],
   ],
   safe_mode: [["", "Server default"], ["off", "Off"], ["moderate", "Moderate"], ["strict", "Strict"]],
 };

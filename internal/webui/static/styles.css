@@ -197,16 +197,12 @@ button {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
   border-bottom: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.94);
 }
 
 .page-heading {
   min-width: 0;
-  display: grid;
-  gap: 3px;
 }
 
 .page-heading h1 {
@@ -216,43 +212,6 @@ button {
   letter-spacing: 0;
 }
 
-.page-heading p {
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.service-status {
-  min-height: 30px;
-  padding: 0 10px;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--border);
-  border-radius: 99px;
-  color: var(--text-secondary);
-  background: var(--surface-subtle);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.service-status.online {
-  border-color: #cfe7d8;
-  color: var(--success);
-  background: var(--success-background);
-}
-
-.service-status.offline {
-  border-color: #f2c7c3;
-  color: var(--danger);
-  background: var(--danger-background);
-}
-
-.health-dot,
 .database-dot {
   width: 7px;
   height: 7px;
@@ -261,12 +220,10 @@ button {
   background: #98a2b3;
 }
 
-.health-dot.online,
 .database-dot.healthy {
   background: var(--success);
 }
 
-.health-dot.offline,
 .database-dot.unavailable {
   background: var(--danger);
 }
@@ -2788,20 +2745,6 @@ button {
   .app-header {
     min-height: 64px;
     padding: 10px 16px;
-  }
-
-  .page-heading p {
-    display: none;
-  }
-
-  .service-status span:last-child {
-    display: none;
-  }
-
-  .service-status {
-    width: 30px;
-    padding: 0;
-    justify-content: center;
   }
 
   .database-grid,

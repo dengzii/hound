@@ -46,16 +46,16 @@ func (chunker *Chunker) Chunk(ctx context.Context, document domain.PreprocessedD
 		return chunker.plain.Chunk(ctx, document, options)
 	}
 	switch strategy {
-	case "text", "markdown", "pdf", "word", "xml", "wikipedia":
+	case "text", "markdown", "pdf", "word", "xml", "wikipedia", "legal", "json", "jsonl", "csv", "code", "html":
 	default:
 		return nil, fmt.Errorf("%w: unsupported preprocessed document strategy %q", domain.ErrInvalidArgument, document.Strategy)
 	}
 
-	chunkSize, overlap, parentSize, err := chunker.resolveOptions(options)
+	chunkSize, overlap, parentSize, maxTokens, err := chunker.resolveOptions(options)
 	if err != nil {
 		return nil, err
 	}
-	chunks := chunkSemanticSections(ctx, document, chunkSize, overlap, parentSize)
+	chunks := chunkSemanticSections(ctx, document, chunkSize, overlap, parentSize, maxTokens)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (chunker *Chunker) Chunk(ctx context.Context, document domain.PreprocessedD
 	return chunks, nil
 }
 
-func (chunker *Chunker) resolveOptions(options domain.ChunkingOptions) (int, int, int, error) {
+func (chunker *Chunker) resolveOptions(options domain.ChunkingOptions) (int, int, int, int, error) {
 	size := chunker.config.DefaultSize
 	overlap := chunker.config.DefaultOverlap
 	if options.Size != 0 {
@@ -75,13 +75,13 @@ func (chunker *Chunker) resolveOptions(options domain.ChunkingOptions) (int, int
 		overlap = options.Overlap
 	}
 	if size <= 0 {
-		return 0, 0, 0, fmt.Errorf("%w: chunk size must be greater than zero", domain.ErrInvalidArgument)
+		return 0, 0, 0, 0, fmt.Errorf("%w: chunk size must be greater than zero", domain.ErrInvalidArgument)
 	}
 	if overlap < 0 {
-		return 0, 0, 0, fmt.Errorf("%w: chunk overlap must not be negative", domain.ErrInvalidArgument)
+		return 0, 0, 0, 0, fmt.Errorf("%w: chunk overlap must not be negative", domain.ErrInvalidArgument)
 	}
 	if overlap >= size {
-		return 0, 0, 0, fmt.Errorf("%w: chunk overlap must be smaller than chunk size", domain.ErrInvalidArgument)
+		return 0, 0, 0, 0, fmt.Errorf("%w: chunk overlap must be smaller than chunk size", domain.ErrInvalidArgument)
 	}
 	parentSize := options.ParentSize
 	if parentSize == 0 {
@@ -94,7 +94,14 @@ func (chunker *Chunker) resolveOptions(options domain.ChunkingOptions) (int, int
 		}
 	}
 	if parentSize < size {
-		return 0, 0, 0, fmt.Errorf("%w: parent chunk size must be greater than or equal to child chunk size", domain.ErrInvalidArgument)
+		return 0, 0, 0, 0, fmt.Errorf("%w: parent chunk size must be greater than or equal to child chunk size", domain.ErrInvalidArgument)
 	}
-	return size, overlap, parentSize, nil
+	maxTokens := options.MaxTokens
+	if maxTokens < 0 {
+		return 0, 0, 0, 0, fmt.Errorf("%w: maximum tokens must not be negative", domain.ErrInvalidArgument)
+	}
+	if maxTokens == 0 {
+		maxTokens = size
+	}
+	return size, overlap, parentSize, maxTokens, nil
 }

@@ -13,8 +13,8 @@ import (
 func TestSearchReturnsParentsWithMatchedChildEvidence(t *testing.T) {
 	store := &ingestionVectorStoreStub{
 		records: []ports.VectorRecord{
-			{ID: "parent-1", DocumentID: "doc-1", ParentID: "parent-1", Kind: ports.VectorRecordParent, Content: "large parent one", Metadata: map[string]any{"uri": "https://example.com/one"}},
-			{ID: "parent-2", DocumentID: "doc-2", ParentID: "parent-2", Kind: ports.VectorRecordParent, Content: "large parent two"},
+			{ID: "parent-1", DocumentID: "doc-1", ChunkID: "parent-1", ParentID: "parent-1", Kind: ports.VectorRecordChild, Content: "matched one", ParentContent: "large parent one", ParentMetadata: map[string]any{"uri": "https://example.com/one"}},
+			{ID: "parent-2", DocumentID: "doc-2", ChunkID: "parent-2", ParentID: "parent-2", Kind: ports.VectorRecordChild, Content: "matched three", ParentContent: "large parent two"},
 		},
 		searchHits: []domain.SearchHit{
 			{ID: "child-1", DocumentID: "doc-1", ChunkID: "child-1", ParentID: "parent-1", Score: 0.95, Content: "matched one", Metadata: map[string]any{"start_char": 10, "end_char": 21}},

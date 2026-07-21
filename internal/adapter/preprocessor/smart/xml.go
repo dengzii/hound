@@ -49,6 +49,7 @@ func extractXML(ctx context.Context, source io.Reader) ([]domain.PreprocessedSec
 				"document_type": "xml",
 				"xml_element":   unit.Element,
 				"xml_path":      unit.Path,
+				"xml_parent":    unit.Parent,
 			},
 		})
 	}

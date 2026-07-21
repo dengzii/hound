@@ -66,15 +66,17 @@ type collectionDefinition struct {
 }
 
 type storedRecord struct {
-	ID         string         `bson:"_id"`
-	DocumentID string         `bson:"document_id"`
-	ChunkID    string         `bson:"chunk_id"`
-	ParentID   string         `bson:"parent_id"`
-	RecordKind string         `bson:"record_kind"`
-	Vector     []float32      `bson:"vector"`
-	Content    string         `bson:"content"`
-	Metadata   map[string]any `bson:"metadata,omitempty"`
-	Score      float64        `bson:"score,omitempty"`
+	ID             string         `bson:"_id"`
+	DocumentID     string         `bson:"document_id"`
+	ChunkID        string         `bson:"chunk_id"`
+	ParentID       string         `bson:"parent_id"`
+	RecordKind     string         `bson:"record_kind"`
+	Vector         []float32      `bson:"vector"`
+	Content        string         `bson:"content"`
+	Metadata       map[string]any `bson:"metadata,omitempty"`
+	ParentContent  string         `bson:"parent_content,omitempty"`
+	ParentMetadata map[string]any `bson:"parent_metadata,omitempty"`
+	Score          float64        `bson:"score,omitempty"`
 }
 
 var _ ports.VectorStore = (*Store)(nil)
@@ -258,6 +260,7 @@ func (store *Store) Upsert(ctx context.Context, collection string, records []por
 			ID: record.ID, DocumentID: record.DocumentID, ChunkID: record.ChunkID,
 			ParentID: record.ParentID, RecordKind: string(kind), Vector: record.Vector,
 			Content: record.Content, Metadata: record.Metadata,
+			ParentContent: record.ParentContent, ParentMetadata: record.ParentMetadata,
 		}
 		models = append(models, mongo.NewReplaceOneModel().
 			SetFilter(bson.D{{Key: "_id", Value: record.ID}}).
@@ -661,6 +664,7 @@ func searchHits(records []storedRecord) []domain.SearchHit {
 			ID: record.ID, DocumentID: record.DocumentID, ChunkID: record.ChunkID,
 			ParentID: record.ParentID, RecordKind: record.RecordKind, Score: record.Score,
 			Content: record.Content, Metadata: record.Metadata,
+			ParentContent: record.ParentContent, ParentMetadata: record.ParentMetadata,
 		}
 		if record.Metadata != nil {
 			result[index].URI, _ = record.Metadata["uri"].(string)
@@ -670,5 +674,5 @@ func searchHits(records []storedRecord) []domain.SearchHit {
 }
 
 func vectorRecord(record storedRecord) ports.VectorRecord {
-	return ports.VectorRecord{ID: record.ID, DocumentID: record.DocumentID, ChunkID: record.ChunkID, ParentID: record.ParentID, Kind: ports.VectorRecordKind(record.RecordKind), Content: record.Content, Metadata: record.Metadata}
+	return ports.VectorRecord{ID: record.ID, DocumentID: record.DocumentID, ChunkID: record.ChunkID, ParentID: record.ParentID, Kind: ports.VectorRecordKind(record.RecordKind), Content: record.Content, Metadata: record.Metadata, ParentContent: record.ParentContent, ParentMetadata: record.ParentMetadata}
 }

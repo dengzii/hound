@@ -67,6 +67,7 @@ type ChunkingOptions struct {
 	Size       int    `json:"size,omitempty"`
 	Overlap    int    `json:"overlap,omitempty"`
 	ParentSize int    `json:"parent_size,omitempty"`
+	MaxTokens  int    `json:"max_tokens,omitempty"`
 }
 
 type IngestionTaskStatus string

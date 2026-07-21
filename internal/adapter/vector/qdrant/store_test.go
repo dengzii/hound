@@ -421,9 +421,14 @@ func TestSearchHNSWEfUsesConfiguredDefaultAndRequestOverride(t *testing.T) {
 					return
 				}
 				var body struct {
-					Params *searchParams `json:"params"`
+					Params      *searchParams `json:"params"`
+					WithPayload bool          `json:"with_payload"`
+					WithVector  bool          `json:"with_vector"`
 				}
 				decodeQdrantRequest(t, request, &body)
+				if body.WithPayload || body.WithVector {
+					t.Errorf("search should return IDs and scores only: %#v", body)
+				}
 				if test.want == 0 && body.Params != nil {
 					t.Errorf("expected Qdrant default search params, got %#v", body.Params)
 				}
@@ -451,6 +456,158 @@ func TestSearchHNSWEfUsesConfiguredDefaultAndRequestOverride(t *testing.T) {
 	}
 }
 
+func TestSearchUsesConfiguredQuantizationRescore(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost || request.URL.Path != "/collections/documents/points/search" {
+			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var body struct {
+			Params *searchParams `json:"params"`
+		}
+		decodeQdrantRequest(t, request, &body)
+		if body.Params == nil || body.Params.Quantization == nil {
+			t.Fatalf("quantization search params were not sent: %#v", body.Params)
+		}
+		if body.Params.Quantization.Ignore || body.Params.Quantization.Rescore {
+			t.Errorf("unexpected quantization search params %#v", body.Params.Quantization)
+		}
+		writeQdrantJSON(t, writer, http.StatusOK, map[string]any{"result": []any{}, "status": "ok"})
+	}))
+	defer server.Close()
+
+	store, err := New(Config{
+		URL:     server.URL,
+		Timeout: time.Second,
+		ScalarQuantization: ScalarQuantizationConfig{
+			Enabled:  true,
+			Quantile: 0.99,
+			Rescore:  false,
+		},
+	})
+	if err != nil {
+		t.Fatalf("create store: %v", err)
+	}
+	defer store.Close()
+	if _, err := store.Search(context.Background(), ports.VectorQuery{
+		Collection: "documents",
+		Vector:     []float32{0.1, 0.2},
+		TopK:       5,
+	}); err != nil {
+		t.Fatalf("search: %v", err)
+	}
+}
+
+func TestSearchHydratesPayloadsWithoutChangingRank(t *testing.T) {
+	firstPointID := deterministicPointID("first")
+	secondPointID := deterministicPointID("second")
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests++
+		switch request.URL.Path {
+		case "/collections/documents/points/search":
+			var body struct {
+				WithPayload bool `json:"with_payload"`
+			}
+			decodeQdrantRequest(t, request, &body)
+			if body.WithPayload {
+				t.Error("search payload must be hydrated separately")
+			}
+			writeQdrantJSON(t, writer, http.StatusOK, map[string]any{
+				"result": []any{
+					map[string]any{"id": secondPointID, "score": 0.93},
+					map[string]any{"id": firstPointID, "score": 0.81},
+				},
+				"status": "ok",
+			})
+		case "/collections/documents/points":
+			var body struct {
+				IDs         []string `json:"ids"`
+				WithPayload bool     `json:"with_payload"`
+				WithVector  bool     `json:"with_vector"`
+			}
+			decodeQdrantRequest(t, request, &body)
+			if len(body.IDs) != 2 || body.IDs[0] != secondPointID || body.IDs[1] != firstPointID {
+				t.Errorf("payload request did not preserve ranked IDs: %#v", body.IDs)
+			}
+			if !body.WithPayload || body.WithVector {
+				t.Errorf("unexpected payload request %#v", body)
+			}
+			writeQdrantJSON(t, writer, http.StatusOK, map[string]any{
+				"result": []any{
+					map[string]any{
+						"id": firstPointID,
+						"payload": map[string]any{internalPayloadKey: map[string]any{
+							"id": "first", "record_kind": "child", "content": "first content",
+						}},
+					},
+					map[string]any{
+						"id": secondPointID,
+						"payload": map[string]any{internalPayloadKey: map[string]any{
+							"id": "second", "record_kind": "child", "content": "second content",
+						}},
+					},
+				},
+				"status": "ok",
+			})
+		default:
+			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	store := newTestStore(t, server.URL, "")
+	defer store.Close()
+	hits, err := store.Search(context.Background(), ports.VectorQuery{
+		Collection: "documents",
+		Vector:     []float32{0.1, 0.2},
+		TopK:       2,
+	})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if requests != 2 {
+		t.Fatalf("unexpected request count %d", requests)
+	}
+	if len(hits) != 2 || hits[0].ID != "second" || hits[0].Score != 0.93 || hits[0].Content != "second content" {
+		t.Fatalf("unexpected first hit %#v", hits)
+	}
+	if hits[1].ID != "first" || hits[1].Score != 0.81 || hits[1].Content != "first content" {
+		t.Fatalf("unexpected second hit %#v", hits)
+	}
+}
+
+func TestSearchReportsPayloadHydrationFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/collections/documents/points/search":
+			writeQdrantJSON(t, writer, http.StatusOK, map[string]any{
+				"result": []any{map[string]any{"id": deterministicPointID("chunk-1"), "score": 0.9}},
+				"status": "ok",
+			})
+		case "/collections/documents/points":
+			writeQdrantJSON(t, writer, http.StatusInternalServerError, map[string]any{"status": "payload unavailable"})
+		default:
+			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
+			writer.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	store := newTestStore(t, server.URL, "")
+	defer store.Close()
+	_, err := store.Search(context.Background(), ports.VectorQuery{
+		Collection: "documents",
+		Vector:     []float32{0.1, 0.2},
+		TopK:       1,
+	})
+	if err == nil || !strings.Contains(err.Error(), "load qdrant search payloads") {
+		t.Fatalf("unexpected search error %v", err)
+	}
+}
+
 func TestQdrantRejectsNegativeConfiguredHNSWEf(t *testing.T) {
 	_, err := New(Config{URL: "http://127.0.0.1:6333", Timeout: time.Second, HNSWEf: -1})
 	if err == nil || !strings.Contains(err.Error(), "hnsw_ef") {
@@ -475,6 +632,7 @@ func TestQdrantRejectsInvalidScalarQuantization(t *testing.T) {
 
 func TestUpsertSearchAndDelete(t *testing.T) {
 	var pointID string
+	pointReads := 0
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch {
 		case request.Method == http.MethodPut && request.URL.Path == "/collections/documents/points":
@@ -490,13 +648,16 @@ func TestUpsertSearchAndDelete(t *testing.T) {
 			}
 			pointID = body.Points[0].ID
 			internalPayload := body.Points[0].Payload[internalPayloadKey].(map[string]any)
-			if internalPayload["parent_id"] != "parent-1" || internalPayload["record_kind"] != "child" {
+			if internalPayload["parent_id"] != "chunk-1" || internalPayload["record_kind"] != "child" || internalPayload["parent_content"] != "large parent content" {
 				t.Errorf("unexpected internal payload %#v", internalPayload)
 			}
 			writeQdrantJSON(t, writer, http.StatusOK, map[string]any{"result": map[string]any{"status": "completed"}, "status": "ok"})
 		case request.Method == http.MethodPost && request.URL.Path == "/collections/documents/points/search":
 			var body map[string]any
 			decodeQdrantRequest(t, request, &body)
+			if body["with_payload"] != false || body["with_vector"] != false {
+				t.Errorf("search should return IDs and scores only: %#v", body)
+			}
 			if body["limit"] != float64(5) {
 				t.Errorf("unexpected limit %#v", body["limit"])
 			}
@@ -526,38 +687,56 @@ func TestUpsertSearchAndDelete(t *testing.T) {
 				"result": []any{map[string]any{
 					"id":    pointID,
 					"score": 0.91,
-					"payload": map[string]any{
-						internalPayloadKey: map[string]any{
-							"id":          "chunk-1",
-							"document_id": "doc-1",
-							"chunk_id":    "chunk-1",
-							"parent_id":   "parent-1",
-							"record_kind": "child",
-							"content":     "example content",
-						},
-						"metadata": map[string]any{"category": "guide", "uri": "https://example.com/doc"},
-					},
 				}},
 				"status": "ok",
 			})
 		case request.Method == http.MethodPost && request.URL.Path == "/collections/documents/points":
+			pointReads++
 			var body struct {
-				IDs []string `json:"ids"`
+				IDs         []string `json:"ids"`
+				WithPayload bool     `json:"with_payload"`
+				WithVector  bool     `json:"with_vector"`
 			}
 			decodeQdrantRequest(t, request, &body)
-			if len(body.IDs) != 1 || body.IDs[0] != deterministicPointID("parent-1") {
+			if len(body.IDs) != 1 || body.IDs[0] != deterministicPointID("chunk-1") {
 				t.Errorf("unexpected get IDs %#v", body.IDs)
+			}
+			if !body.WithPayload || body.WithVector {
+				t.Errorf("unexpected payload hydration request %#v", body)
+			}
+			if pointReads == 1 {
+				writeQdrantJSON(t, writer, http.StatusOK, map[string]any{
+					"result": []any{map[string]any{
+						"id": deterministicPointID("chunk-1"),
+						"payload": map[string]any{
+							internalPayloadKey: map[string]any{
+								"id":          "chunk-1",
+								"document_id": "doc-1",
+								"chunk_id":    "chunk-1",
+								"parent_id":   "parent-1",
+								"record_kind": "child",
+								"content":     "example content",
+							},
+							"metadata": map[string]any{"category": "guide", "uri": "https://example.com/doc"},
+						},
+					}},
+					"status": "ok",
+				})
+				return
 			}
 			writeQdrantJSON(t, writer, http.StatusOK, map[string]any{
 				"result": []any{map[string]any{
-					"id": deterministicPointID("parent-1"),
+					"id": deterministicPointID("chunk-1"),
 					"payload": map[string]any{
 						internalPayloadKey: map[string]any{
-							"id":          "parent-1",
-							"document_id": "doc-1",
-							"parent_id":   "parent-1",
-							"record_kind": "parent",
-							"content":     "large parent content",
+							"id":              "chunk-1",
+							"document_id":     "doc-1",
+							"chunk_id":        "chunk-1",
+							"parent_id":       "chunk-1",
+							"record_kind":     "child",
+							"content":         "example content",
+							"parent_content":  "large parent content",
+							"parent_metadata": map[string]any{"section": "intro"},
 						},
 					},
 				}},
@@ -581,14 +760,16 @@ func TestUpsertSearchAndDelete(t *testing.T) {
 	store := newTestStore(t, server.URL, "")
 	defer store.Close()
 	record := ports.VectorRecord{
-		ID:         "chunk-1",
-		DocumentID: "doc-1",
-		ChunkID:    "chunk-1",
-		ParentID:   "parent-1",
-		Kind:       ports.VectorRecordChild,
-		Vector:     []float32{0.1, 0.2, 0.3},
-		Content:    "example content",
-		Metadata:   map[string]any{"category": "guide", "uri": "https://example.com/doc"},
+		ID:             "chunk-1",
+		DocumentID:     "doc-1",
+		ChunkID:        "chunk-1",
+		ParentID:       "chunk-1",
+		Kind:           ports.VectorRecordChild,
+		Vector:         []float32{0.1, 0.2, 0.3},
+		Content:        "example content",
+		Metadata:       map[string]any{"category": "guide", "uri": "https://example.com/doc"},
+		ParentContent:  "large parent content",
+		ParentMetadata: map[string]any{"section": "intro"},
 	}
 	if err := store.Upsert(context.Background(), "documents", []ports.VectorRecord{record}); err != nil {
 		t.Fatalf("upsert: %v", err)
@@ -607,14 +788,17 @@ func TestUpsertSearchAndDelete(t *testing.T) {
 	if len(hits) != 1 || hits[0].ID != "chunk-1" || hits[0].DocumentID != "doc-1" || hits[0].URI != "https://example.com/doc" {
 		t.Fatalf("unexpected hits %#v", hits)
 	}
+	if hits[0].Score != 0.91 {
+		t.Fatalf("search score was not preserved: %#v", hits[0])
+	}
 	if hits[0].ParentID != "parent-1" || hits[0].RecordKind != "child" {
 		t.Fatalf("unexpected child identity %#v", hits[0])
 	}
-	parents, err := store.Get(context.Background(), "documents", []string{"parent-1"})
+	parents, err := store.Get(context.Background(), "documents", []string{"chunk-1"})
 	if err != nil {
 		t.Fatalf("get parent: %v", err)
 	}
-	if len(parents) != 1 || parents[0].ID != "parent-1" || parents[0].Content != "large parent content" || parents[0].RecordKind != "parent" {
+	if len(parents) != 1 || parents[0].ID != "chunk-1" || parents[0].ParentContent != "large parent content" || parents[0].ParentMetadata["section"] != "intro" || parents[0].RecordKind != "child" {
 		t.Fatalf("unexpected parents %#v", parents)
 	}
 	if err := store.Delete(context.Background(), ports.DeleteSelector{Collection: "documents", IDs: []string{"chunk-1"}}); err != nil {

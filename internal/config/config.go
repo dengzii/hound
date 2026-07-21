@@ -62,7 +62,10 @@ type ObservabilityConfig struct {
 }
 
 type PreprocessingConfig struct {
-	MaxExtractedBytes int64 `toml:"max_extracted_bytes"`
+	MaxExtractedBytes int64    `toml:"max_extracted_bytes"`
+	PDFTextCommand    []string `toml:"pdf_text_command"`
+	OCRCommand        []string `toml:"ocr_command"`
+	LegacyDOCCommand  []string `toml:"legacy_doc_command"`
 }
 
 type ChunkingConfig struct {
@@ -141,12 +144,14 @@ type QdrantScalarQuantizationConfig struct {
 	Enabled             bool     `toml:"enabled"`
 	Quantile            float64  `toml:"quantile"`
 	AlwaysRAM           bool     `toml:"always_ram"`
+	Rescore             bool     `toml:"rescore"`
 	ExistingCollections []string `toml:"existing_collections"`
 }
 
 type LexicalConfig struct {
-	Enabled bool   `toml:"enabled"`
-	Path    string `toml:"path"`
+	Enabled                   bool   `toml:"enabled"`
+	Path                      string `toml:"path"`
+	PersisterNapUnderNumFiles int    `toml:"persister_nap_under_num_files"`
 }
 
 type EmbeddingConfig struct {
@@ -288,6 +293,7 @@ func Default() Config {
 				OnDiskPayload: true,
 				ScalarQuantization: QdrantScalarQuantizationConfig{
 					Quantile: 0.99,
+					Rescore:  true,
 				},
 			},
 			MongoDB: MongoDBConfig{

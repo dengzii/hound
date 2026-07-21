@@ -121,7 +121,7 @@ func TestDocumentUploadAndTaskListRoutes(t *testing.T) {
 
 	deadline := time.After(2 * time.Second)
 	for {
-		if records := vectorStore.snapshot(); len(records) == 2 {
+		if records := vectorStore.snapshot(); len(records) == 1 {
 			var child ports.VectorRecord
 			for _, record := range records {
 				if record.Kind == ports.VectorRecordChild {
@@ -130,6 +130,9 @@ func TestDocumentUploadAndTaskListRoutes(t *testing.T) {
 			}
 			if child.Content != "uploaded content" || child.Metadata["source"] != "upload" || child.Metadata["title"] != "guide.txt" {
 				t.Fatalf("unexpected uploaded vector record: %#v", child)
+			}
+			if child.ID != child.ParentID || child.ParentContent != "uploaded content" || child.ParentMetadata["title"] != "guide.txt" {
+				t.Fatalf("unexpected uploaded parent carrier: %#v", child)
 			}
 			if child.Metadata["content_type"] != "book" || child.Metadata["content_subtype"] != "textbook" ||
 				child.Metadata["chunk_role"] != "body" || child.Metadata["status"] != "active" {

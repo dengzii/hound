@@ -24,12 +24,12 @@ func TestDefaultIngestionAndSummaryConfigIsValid(t *testing.T) {
 	if !config.Summary.Enabled || config.Summary.RouteCandidates != 12 || config.Summary.MinDocumentChars != 10000 {
 		t.Fatalf("unexpected default summary config: %#v", config.Summary)
 	}
-	if !config.Lexical.Enabled || config.Lexical.Path != "./data/lexical" {
+	if !config.Lexical.Enabled || config.Lexical.Path != "./data/lexical" || config.Lexical.PersisterNapUnderNumFiles != 0 {
 		t.Fatalf("unexpected default lexical config: %#v", config.Lexical)
 	}
 	quantization := config.Vector.Qdrant.ScalarQuantization
 	if config.Vector.Qdrant.HNSWEf != 0 || !config.Vector.Qdrant.OnDisk || !config.Vector.Qdrant.HNSWOnDisk || !config.Vector.Qdrant.OnDiskPayload ||
-		quantization.Enabled || quantization.Quantile != 0.99 || quantization.AlwaysRAM {
+		quantization.Enabled || quantization.Quantile != 0.99 || quantization.AlwaysRAM || !quantization.Rescore {
 		t.Fatalf("unexpected default qdrant storage config: %#v", config.Vector.Qdrant)
 	}
 	if !config.Observability.Enabled || config.Observability.Path != "/metrics" {
@@ -60,7 +60,7 @@ func TestValidateAcceptsMongoDBVectorStore(t *testing.T) {
 
 func TestLoadAndValidateQdrantHNSWEf(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "service.toml")
-	if err := os.WriteFile(path, []byte("[vector]\ndriver = \"qdrant\"\n[vector.qdrant]\nhnsw_ef = 384\n[vector.qdrant.scalar_quantization]\nenabled = true\nquantile = 0.98\nalways_ram = true\nexisting_collections = [\"wikipedia\"]\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("[vector]\ndriver = \"qdrant\"\n[vector.qdrant]\nhnsw_ef = 384\n[vector.qdrant.scalar_quantization]\nenabled = true\nquantile = 0.98\nalways_ram = true\nrescore = false\nexisting_collections = [\"wikipedia\"]\n"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 	config, err := Load(path)
@@ -71,7 +71,7 @@ func TestLoadAndValidateQdrantHNSWEf(t *testing.T) {
 		t.Fatalf("unexpected qdrant hnsw_ef: %d", config.Vector.Qdrant.HNSWEf)
 	}
 	quantization := config.Vector.Qdrant.ScalarQuantization
-	if !quantization.Enabled || quantization.Quantile != 0.98 || !quantization.AlwaysRAM || len(quantization.ExistingCollections) != 1 || quantization.ExistingCollections[0] != "wikipedia" {
+	if !quantization.Enabled || quantization.Quantile != 0.98 || !quantization.AlwaysRAM || quantization.Rescore || len(quantization.ExistingCollections) != 1 || quantization.ExistingCollections[0] != "wikipedia" {
 		t.Fatalf("unexpected qdrant scalar quantization config: %#v", quantization)
 	}
 
@@ -140,6 +140,25 @@ func TestValidateRejectsMissingPreprocessingExtractionLimit(t *testing.T) {
 	}
 }
 
+func TestValidatePreprocessingCommands(t *testing.T) {
+	config := Default()
+	config.Preprocessing.OCRCommand = []string{"ocr-tool", "{input}"}
+	if err := config.Validate(); err != nil {
+		t.Fatalf("validate OCR command: %v", err)
+	}
+
+	config.Preprocessing.OCRCommand = []string{"ocr-tool", "--stdout"}
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "{input}") {
+		t.Fatalf("unexpected missing input placeholder error: %v", err)
+	}
+
+	config = Default()
+	config.Preprocessing.LegacyDOCCommand = []string{"converter", "", "{input}"}
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "empty token") {
+		t.Fatalf("unexpected empty command token error: %v", err)
+	}
+}
+
 func TestValidateRejectsInvalidSummaryConfig(t *testing.T) {
 	config := Default()
 	config.Summary.RouteCandidates = 0
@@ -167,6 +186,24 @@ func TestValidateRejectsMissingLexicalPath(t *testing.T) {
 	config.Lexical.Path = ""
 	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "lexical.path") {
 		t.Fatalf("unexpected validation error: %v", err)
+	}
+}
+
+func TestLoadAndValidateLexicalPersisterThreshold(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "service.toml")
+	if err := os.WriteFile(path, []byte("[lexical]\npersister_nap_under_num_files = 100000\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	config, err := Load(path)
+	if err != nil {
+		t.Fatalf("load lexical config: %v", err)
+	}
+	if config.Lexical.PersisterNapUnderNumFiles != 100000 {
+		t.Fatalf("unexpected lexical persister threshold: %d", config.Lexical.PersisterNapUnderNumFiles)
+	}
+	config.Lexical.PersisterNapUnderNumFiles = -1
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "lexical.persister_nap_under_num_files") {
+		t.Fatalf("unexpected lexical threshold validation error: %v", err)
 	}
 }
 

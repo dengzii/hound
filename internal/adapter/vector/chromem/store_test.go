@@ -202,8 +202,7 @@ func TestStoreFiltersChildrenAndGetsParent(t *testing.T) {
 	defer store.Close()
 	ensureTestCollection(t, store, 2)
 	records := []ports.VectorRecord{
-		{ID: "parent-1", DocumentID: "doc-1", ParentID: "parent-1", Kind: ports.VectorRecordParent, Vector: []float32{1, 0}, Content: "large parent"},
-		{ID: "child-1", DocumentID: "doc-1", ChunkID: "child-1", ParentID: "parent-1", Kind: ports.VectorRecordChild, Vector: []float32{1, 0}, Content: "small child"},
+		{ID: "child-1", DocumentID: "doc-1", ChunkID: "child-1", ParentID: "child-1", Kind: ports.VectorRecordChild, Vector: []float32{1, 0}, Content: "small child", ParentContent: "large parent", ParentMetadata: map[string]any{"section": "intro"}},
 	}
 	if err := store.Upsert(context.Background(), "documents", records); err != nil {
 		t.Fatalf("upsert parent-child records: %v", err)
@@ -217,14 +216,14 @@ func TestStoreFiltersChildrenAndGetsParent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("search child records: %v", err)
 	}
-	if len(hits) != 1 || hits[0].ID != "child-1" || hits[0].ParentID != "parent-1" || hits[0].RecordKind != "child" {
+	if len(hits) != 1 || hits[0].ID != "child-1" || hits[0].ParentID != "child-1" || hits[0].RecordKind != "child" {
 		t.Fatalf("unexpected child hits: %#v", hits)
 	}
-	parents, err := store.Get(context.Background(), "documents", []string{"parent-1"})
+	parents, err := store.Get(context.Background(), "documents", []string{"child-1"})
 	if err != nil {
 		t.Fatalf("get parent record: %v", err)
 	}
-	if len(parents) != 1 || parents[0].Content != "large parent" || parents[0].RecordKind != "parent" {
+	if len(parents) != 1 || parents[0].ParentContent != "large parent" || parents[0].ParentMetadata["section"] != "intro" || parents[0].RecordKind != "child" {
 		t.Fatalf("unexpected parent records: %#v", parents)
 	}
 }

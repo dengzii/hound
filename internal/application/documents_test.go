@@ -71,13 +71,21 @@ func TestIngestDocumentsProcessesQueuedTask(t *testing.T) {
 		t.Fatalf("unexpected completed task: %#v", completed)
 	}
 	records, deletes := vectorStore.snapshot()
-	if len(records) != 4 || len(deletes) != 1 || deletes[0].DocumentIDs[0] != result.Task.DocumentIDs[0] {
+	if len(records) != 3 || len(deletes) != 1 || deletes[0].DocumentIDs[0] != result.Task.DocumentIDs[0] {
 		t.Fatalf("unexpected vector operations: records=%#v deletes=%#v", records, deletes)
 	}
 	parentRecords := recordsOfKind(records, ports.VectorRecordParent)
 	childRecords := recordsOfKind(records, ports.VectorRecordChild)
-	if len(parentRecords) != 1 || parentRecords[0].Content != "hello world" || parentRecords[0].ParentID != parentRecords[0].ID {
-		t.Fatalf("unexpected parent records: %#v", parentRecords)
+	if len(parentRecords) != 0 || len(childRecords) != 3 {
+		t.Fatalf("unexpected physical parent or child records: parents=%#v children=%#v", parentRecords, childRecords)
+	}
+	if childRecords[0].ParentID != childRecords[0].ID || childRecords[0].ParentContent != "hello world" || childRecords[0].ParentMetadata["parent_index"] != 0 {
+		t.Fatalf("unexpected parent carrier: %#v", childRecords[0])
+	}
+	for _, record := range childRecords[1:] {
+		if record.ParentID != childRecords[0].ID || record.ParentContent != "" || record.ParentMetadata != nil {
+			t.Fatalf("unexpected parent sibling: %#v", record)
+		}
 	}
 	for index, record := range childRecords {
 		if record.ID != record.ChunkID || record.DocumentID != result.Task.DocumentIDs[0] || len(record.Vector) != 2 {
@@ -100,6 +108,9 @@ func TestIngestDocumentsProcessesQueuedTask(t *testing.T) {
 		}
 		if record.Metadata["task_id"] != result.Task.ID || record.Metadata["chunk_index"] != index {
 			t.Fatalf("unexpected task metadata at %d: %#v", index, record.Metadata)
+		}
+		if record.Metadata["chunk_content_sha256"] == "" {
+			t.Fatalf("missing chunk content hash at %d: %#v", index, record.Metadata)
 		}
 		starts := []int{0, 4, 8}
 		ends := []int{5, 9, 11}
@@ -272,8 +283,8 @@ func TestIngestDocumentsCreatesHierarchicalSummariesAndContextualEmbeddings(t *t
 	task := waitForIngestionTask(t, service, result.Task.ID, domain.IngestionTaskCompleted)
 	records, _ := vectorStore.snapshot()
 	summaryRecords := recordsOfKind(records, ports.VectorRecordSummary)
-	parentRecords := recordsOfKind(records, ports.VectorRecordParent)
-	if task.CreatedSummaries != 1+len(parentRecords) || len(summaryRecords) != task.CreatedSummaries {
+	parentCarriers := parentCarrierRecords(records)
+	if task.CreatedSummaries != 1+len(parentCarriers) || task.CreatedParents != len(parentCarriers) || len(summaryRecords) != task.CreatedSummaries {
 		t.Fatalf("unexpected summary progress or records: task=%#v records=%#v", task, summaryRecords)
 	}
 	documentSummaries := 0
@@ -294,7 +305,7 @@ func TestIngestDocumentsCreatesHierarchicalSummariesAndContextualEmbeddings(t *t
 			t.Fatalf("unexpected summary scope: %#v", record.Metadata)
 		}
 	}
-	if documentSummaries != 1 || sectionSummaries != len(parentRecords) {
+	if documentSummaries != 1 || sectionSummaries != len(parentCarriers) {
 		t.Fatalf("unexpected summary scopes: document=%d section=%d", documentSummaries, sectionSummaries)
 	}
 	inputs := embedder.snapshot()
@@ -472,6 +483,78 @@ func TestIngestDocumentsRejectsMismatchedContentHash(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("expected content hash mismatch, got %v", err)
+	}
+}
+
+func TestIngestDocumentsRejectsDuplicateContentInRequest(t *testing.T) {
+	service := newIngestionTestService(&ingestionVectorStoreStub{}, ingestionEmbedderStub{})
+	defer closeIngestionTestService(t, service)
+
+	_, err := service.IngestDocuments(context.Background(), IngestDocumentsRequest{
+		Documents: []domain.Document{
+			{ID: "first", Title: "First", Content: "same content"},
+			{ID: "second", Title: "Second", Content: "same content"},
+		},
+	})
+	if !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "documents[1].content duplicates documents[0].content") {
+		t.Fatalf("expected duplicate content error, got %v", err)
+	}
+}
+
+func TestPrepareChunkedDocumentRemovesExactChunkDuplicates(t *testing.T) {
+	content := strings.Repeat("repeated document chunk ", 6)
+	firstParent := &domain.ParentChunk{Content: content, Start: 0, End: len([]rune(content)), Position: 2}
+	secondParent := &domain.ParentChunk{Content: content, Start: 200, End: 200 + len([]rune(content)), Position: 7}
+	prepared, err := prepareChunkedDocument("documents", domain.Document{ID: "dedupe-document"}, []domain.Chunk{
+		{Content: content, Start: 0, End: len([]rune(content)), Position: 4, Parent: firstParent, Metadata: map[string]any{"chunking_strategy": "text"}},
+		{Content: strings.Join(strings.Fields(content), "  "), Start: 200, End: 200 + len([]rune(content)), Position: 9, Parent: secondParent, Metadata: map[string]any{"chunking_strategy": "text"}},
+	})
+	if err != nil {
+		t.Fatalf("prepare duplicate chunks: %v", err)
+	}
+	if len(prepared.Chunks) != 1 || len(prepared.Parents) != 1 || prepared.Chunks[0].Position != 0 || prepared.Parents[0].Position != 0 {
+		t.Fatalf("unexpected prepared duplicate filtering: %#v", prepared)
+	}
+	if prepared.Chunks[0].Metadata["chunk_content_sha256"] == "" || prepared.Chunks[0].ParentID != prepared.Parents[0].ID {
+		t.Fatalf("unexpected prepared hash or parent: chunks=%#v parents=%#v", prepared.Chunks, prepared.Parents)
+	}
+}
+
+func TestIngestUploadedDocumentsRejectsDuplicateContentInRequest(t *testing.T) {
+	uploadStore, err := uploadlocal.New(uploadlocal.Config{Root: t.TempDir()})
+	if err != nil {
+		t.Fatalf("create upload store: %v", err)
+	}
+	files := make([]ports.StoredUpload, 0, 2)
+	for _, filename := range []string{"first.txt", "second.txt"} {
+		stored, saveErr := uploadStore.Save(context.Background(), ports.SaveUploadRequest{
+			Filename: filename,
+			MIMEType: "text/plain",
+			Content:  strings.NewReader("same uploaded content"),
+		})
+		if saveErr != nil {
+			t.Fatalf("save %s: %v", filename, saveErr)
+		}
+		files = append(files, stored)
+	}
+	service := NewService(Dependencies{
+		Options: Options{
+			DefaultCollection:  "documents",
+			IngestionQueueSize: 1,
+			IngestionWorkers:   1,
+			IngestionTaskLimit: 10,
+		},
+		Preprocessor: testPreprocessor(),
+		Chunker:      plain.New(plain.Config{DefaultSize: 100}),
+		UploadStore:  uploadStore,
+		Embedder:     ingestionEmbedderStub{},
+		VectorStore:  &ingestionVectorStoreStub{},
+	})
+	defer closeIngestionTestService(t, service)
+
+	_, err = service.IngestUploadedDocuments(context.Background(), IngestUploadedDocumentsRequest{Files: files})
+	if !errors.Is(err, domain.ErrInvalidArgument) || !strings.Contains(err.Error(), "uploaded files[1] duplicates uploaded files[0]") {
+		t.Fatalf("expected duplicate upload content error, got %v", err)
 	}
 }
 
@@ -836,6 +919,7 @@ func (store *ingestionVectorStoreStub) Upsert(_ context.Context, _ string, recor
 		store.records[index] = record
 		store.records[index].Vector = append([]float32(nil), record.Vector...)
 		store.records[index].Metadata = maps.Clone(record.Metadata)
+		store.records[index].ParentMetadata = maps.Clone(record.ParentMetadata)
 	}
 	return nil
 }
@@ -867,13 +951,15 @@ func (store *ingestionVectorStoreStub) Get(_ context.Context, _ string, ids []st
 			continue
 		}
 		hits = append(hits, domain.SearchHit{
-			ID:         record.ID,
-			DocumentID: record.DocumentID,
-			ChunkID:    record.ChunkID,
-			ParentID:   record.ParentID,
-			Content:    record.Content,
-			Metadata:   maps.Clone(record.Metadata),
-			RecordKind: string(record.Kind),
+			ID:             record.ID,
+			DocumentID:     record.DocumentID,
+			ChunkID:        record.ChunkID,
+			ParentID:       record.ParentID,
+			Content:        record.Content,
+			Metadata:       maps.Clone(record.Metadata),
+			RecordKind:     string(record.Kind),
+			ParentContent:  record.ParentContent,
+			ParentMetadata: maps.Clone(record.ParentMetadata),
 		})
 		if hits[len(hits)-1].Metadata != nil {
 			hits[len(hits)-1].URI, _ = hits[len(hits)-1].Metadata["uri"].(string)
@@ -917,6 +1003,16 @@ func recordsOfKind(records []ports.VectorRecord, kind ports.VectorRecordKind) []
 	result := make([]ports.VectorRecord, 0)
 	for _, record := range records {
 		if record.Kind == kind {
+			result = append(result, record)
+		}
+	}
+	return result
+}
+
+func parentCarrierRecords(records []ports.VectorRecord) []ports.VectorRecord {
+	result := make([]ports.VectorRecord, 0)
+	for _, record := range records {
+		if record.Kind == ports.VectorRecordChild && record.ID == record.ParentID && record.ParentContent != "" {
 			result = append(result, record)
 		}
 	}

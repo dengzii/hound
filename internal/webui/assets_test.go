@@ -40,7 +40,6 @@ func TestClientRenderedWebAssetsAreEmbedded(t *testing.T) {
 				`DocumentUpload`,
 				`IngestionQueue`,
 				`DatabaseManager`,
-				`fetch("/readyz")`,
 				`fetch("/api/v1/collections")`,
 				`collectionCatalog`,
 				`history.pushState`,
@@ -59,6 +58,8 @@ func TestClientRenderedWebAssetsAreEmbedded(t *testing.T) {
 			path: "endpoints.js",
 			markers: []string{
 				`path: "/api/v1/collections"`,
+				`chunkingDefaultsForDocumentType`,
+				`size: 800, overlap: 120, parent_size: 2400`,
 				`hnsw_ef: ""`,
 				`hnsw_ef: "HNSW EF"`,
 				`configured Qdrant HNSW search breadth`,
@@ -68,6 +69,8 @@ func TestClientRenderedWebAssetsAreEmbedded(t *testing.T) {
 			path: "components/ApiTester.js",
 			markers: []string{
 				`updatePath`,
+				`usesChunkingDefaults`,
+				`placeholder=${placeholder}`,
 				`buildRequestPayload`,
 				`validateRequestPayload`,
 				`payload.hnsw_ef`,
@@ -99,6 +102,9 @@ func TestClientRenderedWebAssetsAreEmbedded(t *testing.T) {
 			path: "components/DocumentUpload.js",
 			markers: []string{
 				`buildUploadFormData`,
+				`<option value="legal">Legal</option>`,
+				`<option value="json">JSON values</option>`,
+				`<option value="code">Source declarations</option>`,
 				`CollectionSelect`,
 				`fetch("/api/v1/documents/upload"`,
 				`upload-dropzone`,
@@ -170,6 +176,31 @@ func TestClientRenderedWebAssetsAreEmbedded(t *testing.T) {
 		for _, marker := range test.markers {
 			if !strings.Contains(string(content), marker) {
 				t.Errorf("%s does not contain %q", test.path, marker)
+			}
+		}
+	}
+}
+
+func TestAppHeaderOmitsServiceStatusAndSubtitle(t *testing.T) {
+	assets, err := FS()
+	if err != nil {
+		t.Fatalf("open embedded assets: %v", err)
+	}
+	tests := []struct {
+		path      string
+		forbidden []string
+	}{
+		{path: "components/App.js", forbidden: []string{`fetch("/readyz")`, `Service online`}},
+		{path: "components/AppShell.js", forbidden: []string{`page.description`, `service-status`}},
+	}
+	for _, test := range tests {
+		content, err := fs.ReadFile(assets, test.path)
+		if err != nil {
+			t.Fatalf("read %s: %v", test.path, err)
+		}
+		for _, forbidden := range test.forbidden {
+			if strings.Contains(string(content), forbidden) {
+				t.Errorf("%s unexpectedly contains %q", test.path, forbidden)
 			}
 		}
 	}

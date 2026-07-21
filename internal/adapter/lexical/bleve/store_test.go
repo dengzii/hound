@@ -2,6 +2,7 @@ package bleveindex
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -131,5 +132,51 @@ func TestStoreReplacesAndDeletesDocumentRecords(t *testing.T) {
 	}
 	if len(hits) != 0 {
 		t.Fatalf("filtered records remain searchable: %#v", hits)
+	}
+}
+
+func TestStoreReplacesDocumentRecordsAcrossSearchPages(t *testing.T) {
+	store, err := New(Config{Path: filepath.Join(t.TempDir(), "lexical")})
+	if err != nil {
+		t.Fatalf("create lexical index: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	records := make([]ports.LexicalRecord, matchingIDsPageSize+1)
+	for index := range records {
+		id := fmt.Sprintf("child-%04d", index)
+		records[index] = ports.LexicalRecord{
+			ID:         id,
+			DocumentID: "doc-large",
+			ChunkID:    id,
+			Content:    "old paged content",
+		}
+	}
+	if err := store.Upsert(ctx, "documents", records); err != nil {
+		t.Fatalf("upsert paged lexical records: %v", err)
+	}
+	if err := store.Replace(ctx, "documents", []string{"doc-large"}, []ports.LexicalRecord{{
+		ID:         "child-replacement",
+		DocumentID: "doc-large",
+		ChunkID:    "child-replacement",
+		Content:    "new paged content",
+	}}); err != nil {
+		t.Fatalf("replace paged document records: %v", err)
+	}
+
+	index, err := store.collection("documents", false)
+	if err != nil {
+		t.Fatalf("open lexical collection: %v", err)
+	}
+	searchQuery, _, err := documentIDsQuery([]string{"doc-large"})
+	if err != nil {
+		t.Fatalf("prepare document query: %v", err)
+	}
+	ids, err := matchingIDs(ctx, index, searchQuery, nil)
+	if err != nil {
+		t.Fatalf("list replacement records: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != "child-replacement" {
+		t.Fatalf("unexpected replacement IDs: %#v", ids)
 	}
 }

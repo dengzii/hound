@@ -34,6 +34,19 @@ func (config Config) Validate() error {
 	if config.Preprocessing.MaxExtractedBytes <= 0 {
 		return fmt.Errorf("preprocessing.max_extracted_bytes must be greater than zero")
 	}
+	commands := []struct {
+		name   string
+		tokens []string
+	}{
+		{name: "pdf_text_command", tokens: config.Preprocessing.PDFTextCommand},
+		{name: "ocr_command", tokens: config.Preprocessing.OCRCommand},
+		{name: "legacy_doc_command", tokens: config.Preprocessing.LegacyDOCCommand},
+	}
+	for _, command := range commands {
+		if err := validatePreprocessingCommand(command.tokens); err != nil {
+			return fmt.Errorf("preprocessing.%s %w", command.name, err)
+		}
+	}
 	if config.Chunking.MaxExtractedBytes < 0 {
 		return fmt.Errorf("chunking.max_extracted_bytes must not be negative")
 	}
@@ -124,6 +137,9 @@ func (config Config) Validate() error {
 	if config.Lexical.Enabled && strings.TrimSpace(config.Lexical.Path) == "" {
 		return fmt.Errorf("lexical.path is required when lexical indexing is enabled")
 	}
+	if config.Lexical.PersisterNapUnderNumFiles < 0 {
+		return fmt.Errorf("lexical.persister_nap_under_num_files cannot be negative")
+	}
 	if config.Embedding.Provider == "" {
 		return fmt.Errorf("embedding.provider is required")
 	}
@@ -186,6 +202,25 @@ func (config Config) Validate() error {
 	}
 	if config.Agentic.Enabled && (config.Agentic.Provider == "" || config.Agentic.Model == "") {
 		return fmt.Errorf("agentic.provider and agentic.model are required when agentic is enabled")
+	}
+	return nil
+}
+
+func validatePreprocessingCommand(command []string) error {
+	if len(command) == 0 {
+		return nil
+	}
+	hasInput := false
+	for index, token := range command {
+		if strings.TrimSpace(token) == "" {
+			return fmt.Errorf("must not contain an empty token at index %d", index)
+		}
+		if strings.Contains(token, "{input}") {
+			hasInput = true
+		}
+	}
+	if !hasInput {
+		return fmt.Errorf("must contain an {input} token")
 	}
 	return nil
 }

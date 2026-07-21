@@ -10,6 +10,7 @@ const initialSettings = {
   chunkSize: "",
   chunkOverlap: "",
   parentSize: "",
+  maxTokens: "",
   sourceType: "upload",
   sourceURI: "",
   sourcePath: "",
@@ -53,6 +54,7 @@ function buildUploadFormData(files, settings) {
   const chunkSize = readOptionalInteger(settings.chunkSize, "Chunk size", 1, "upload-chunk-size");
   const chunkOverlap = readOptionalInteger(settings.chunkOverlap, "Chunk overlap", 0, "upload-chunk-overlap");
   const parentSize = readOptionalInteger(settings.parentSize, "Parent size", 1, "upload-parent-size");
+  const maxTokens = readOptionalInteger(settings.maxTokens, "Maximum tokens", 1, "upload-max-tokens");
   if (chunkSize !== undefined && chunkOverlap !== undefined && chunkOverlap >= chunkSize) {
     throw new FormError("Chunk overlap must be smaller than chunk size.", "upload-chunk-overlap");
   }
@@ -69,6 +71,7 @@ function buildUploadFormData(files, settings) {
   if (chunkSize !== undefined) formData.append("size", String(chunkSize));
   if (chunkOverlap !== undefined) formData.append("overlap", String(chunkOverlap));
   if (parentSize !== undefined) formData.append("parent_size", String(parentSize));
+  if (maxTokens !== undefined) formData.append("max_tokens", String(maxTokens));
   if (settings.sourceType.trim()) formData.append("source_type", settings.sourceType.trim());
   if (settings.sourceURI.trim()) formData.append("source_uri", settings.sourceURI.trim());
   if (settings.sourcePath.trim()) formData.append("source_path", settings.sourcePath.trim());
@@ -252,7 +255,7 @@ export function DocumentUpload({ active, collectionCatalog, onQueueStale, onColl
                 <label><span>Document type <em>Optional</em></span>
                   <select disabled=${pending} value=${settings.documentType} onChange=${(event) => updateSetting("documentType", event.currentTarget.value)}>
                     <option value="">Use collection/default strategy</option><option value="document">Document</option>
-                    <option value="qa">Q&A</option><option value="book">Book</option><option value="wikipedia">Wikipedia</option>
+                    <option value="qa">Q&A</option><option value="book">Book</option><option value="wikipedia">Wikipedia</option><option value="legal">Legal</option>
                   </select>
                   <small>Routes to a dedicated collection and applies the type profile.</small></label>
                 <label><span>Collection <em>Optional</em></span>
@@ -263,7 +266,9 @@ export function DocumentUpload({ active, collectionCatalog, onQueueStale, onColl
                     <option value="auto">Auto detect</option><option value="plain">Plain text / fixed width</option>
                     <option value="text">Semantic text boundaries</option><option value="markdown">Markdown sections</option>
                     <option value="pdf">PDF pages</option><option value="word">Word headings and paragraphs</option><option value="xml">XML elements</option>
-                    <option value="wikipedia">Wikipedia lead and sections</option>
+                    <option value="json">JSON values</option><option value="jsonl">JSON Lines records</option><option value="csv">CSV rows</option>
+                    <option value="html">HTML main content</option><option value="code">Source declarations</option>
+                    <option value="wikipedia">Wikipedia lead and sections</option><option value="legal">Legal chapters and articles</option>
                   </select></label>
                 <label><span>Chunk size <em>Optional</em></span>
                   <input id="upload-chunk-size" type="number" min="1" step="1" inputMode="numeric" placeholder="Use default"
@@ -277,6 +282,10 @@ export function DocumentUpload({ active, collectionCatalog, onQueueStale, onColl
                   <input id="upload-parent-size" type="number" min="1" step="1" inputMode="numeric" placeholder="Use default"
                     disabled=${pending} value=${settings.parentSize} onInput=${(event) => updateSetting("parentSize", event.currentTarget.value)} />
                   <small>Must be at least the chunk size. Wikipedia defaults to 1800.</small></label>
+                <label><span>Maximum tokens <em>Optional</em></span>
+                  <input id="upload-max-tokens" type="number" min="1" step="1" inputMode="numeric" placeholder="Use character limit"
+                    disabled=${pending} value=${settings.maxTokens} onInput=${(event) => updateSetting("maxTokens", event.currentTarget.value)} />
+                  <small>Conservative token estimate applied in addition to the character limit.</small></label>
                 <label><span>Source type</span><input type="text" autocomplete="off" placeholder="For example: upload, git, web"
                   disabled=${pending} value=${settings.sourceType} onInput=${(event) => updateSetting("sourceType", event.currentTarget.value)} /></label>
                 <label class="upload-span-2"><span>Source URI <em>Optional</em></span><input type="text" autocomplete="off" placeholder="For example: https://example.com/repository"

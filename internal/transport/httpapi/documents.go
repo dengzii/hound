@@ -165,6 +165,10 @@ func (handler *handler) decodeDocumentUpload(contextValue *gin.Context) (result 
 	if err != nil {
 		return application.IngestUploadedDocumentsRequest{}, err
 	}
+	maxTokens, err := optionalFormInteger(values, "max_tokens")
+	if err != nil {
+		return application.IngestUploadedDocumentsRequest{}, err
+	}
 	metadata, err := uploadMetadata(values)
 	if err != nil {
 		return application.IngestUploadedDocumentsRequest{}, err
@@ -186,6 +190,7 @@ func (handler *handler) decodeDocumentUpload(contextValue *gin.Context) (result 
 			Size:       size,
 			Overlap:    overlap,
 			ParentSize: parentSize,
+			MaxTokens:  maxTokens,
 		},
 		Source:   source,
 		Metadata: metadata,
@@ -199,6 +204,7 @@ var allowedUploadValueFields = map[string]struct{}{
 	"size":          {},
 	"overlap":       {},
 	"parent_size":   {},
+	"max_tokens":    {},
 	"metadata":      {},
 	"source_type":   {},
 	"source_uri":    {},

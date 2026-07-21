@@ -19,6 +19,9 @@ const defaultMaxExtractedBytes int64 = 32 << 20
 
 type Config struct {
 	MaxExtractedBytes int64
+	PDFTextCommand    []string
+	OCRCommand        []string
+	LegacyDOCCommand  []string
 }
 
 type Preprocessor struct {
@@ -28,6 +31,9 @@ type Preprocessor struct {
 var _ ports.Preprocessor = (*Preprocessor)(nil)
 
 func New(config Config) *Preprocessor {
+	config.PDFTextCommand = append([]string(nil), config.PDFTextCommand...)
+	config.OCRCommand = append([]string(nil), config.OCRCommand...)
+	config.LegacyDOCCommand = append([]string(nil), config.LegacyDOCCommand...)
 	return &Preprocessor{config: config}
 }
 
@@ -49,6 +55,36 @@ func (preprocessor *Preprocessor) PreprocessReader(ctx context.Context, document
 		return domain.PreprocessedDocument{}, err
 	}
 	var sections []domain.PreprocessedSection
+	if strategy == "legal" {
+		sourceStrategy, detectErr := detectStrategy(document, source, contentSize)
+		if detectErr != nil {
+			return domain.PreprocessedDocument{}, detectErr
+		}
+		sections, err = preprocessor.extractSections(ctx, document, source, contentSize, sourceStrategy)
+		if err == nil {
+			sections = normalizeSections(sections, sourceStrategy)
+			sections = extractLegalSections(sections)
+		}
+	} else {
+		sections, err = preprocessor.extractSections(ctx, document, source, contentSize, strategy)
+	}
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return domain.PreprocessedDocument{}, ctxErr
+		}
+		return domain.PreprocessedDocument{}, fmt.Errorf("%w: preprocess %s document: %v", domain.ErrInvalidArgument, strategy, err)
+	}
+
+	sections = normalizeSections(sections, strategy)
+	if len(sections) == 0 {
+		return domain.PreprocessedDocument{}, fmt.Errorf("%w: %s document contains no extractable text", domain.ErrInvalidArgument, strategy)
+	}
+	return domain.PreprocessedDocument{Document: document, Strategy: strategy, Sections: sections}, nil
+}
+
+func (preprocessor *Preprocessor) extractSections(ctx context.Context, document domain.Document, source io.ReaderAt, contentSize int64, strategy string) ([]domain.PreprocessedSection, error) {
+	var sections []domain.PreprocessedSection
+	var err error
 	switch strategy {
 	case "plain", "text":
 		var content string
@@ -68,30 +104,36 @@ func (preprocessor *Preprocessor) PreprocessReader(ctx context.Context, document
 		if err == nil {
 			sections, err = extractWikipedia(content, document.Title)
 		}
+	case "json", "jsonl", "csv", "code", "html":
+		var content string
+		content, err = preprocessor.readTextContent(ctx, source, contentSize)
+		if err == nil {
+			switch strategy {
+			case "json":
+				sections, err = extractJSON(content)
+			case "jsonl":
+				sections, err = extractJSONL(content)
+			case "csv":
+				sections, err = extractCSV(content)
+			case "code":
+				sections, err = extractCode(content, documentFilename(document))
+			case "html":
+				sections, err = extractHTML(content)
+			}
+		}
 	case "pdf":
 		sections, err = preprocessor.extractPDF(ctx, source, contentSize)
 	case "word":
 		sections, err = preprocessor.extractWord(ctx, source, contentSize, documentFilename(document))
 	case "xml":
 		if contentSize > preprocessor.maxExtractedBytes() {
-			return domain.PreprocessedDocument{}, fmt.Errorf("%w: document exceeds the %d-byte extraction limit", domain.ErrInvalidArgument, preprocessor.maxExtractedBytes())
+			return nil, fmt.Errorf("document exceeds the %d-byte extraction limit", preprocessor.maxExtractedBytes())
 		}
 		sections, err = extractXML(ctx, io.NewSectionReader(source, 0, contentSize))
 	default:
-		return domain.PreprocessedDocument{}, fmt.Errorf("%w: unsupported preprocessing strategy %q", domain.ErrInvalidArgument, strategy)
+		return nil, fmt.Errorf("unsupported preprocessing strategy %q", strategy)
 	}
-	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return domain.PreprocessedDocument{}, ctxErr
-		}
-		return domain.PreprocessedDocument{}, fmt.Errorf("%w: preprocess %s document: %v", domain.ErrInvalidArgument, strategy, err)
-	}
-
-	sections = normalizeSections(sections, strategy)
-	if len(sections) == 0 {
-		return domain.PreprocessedDocument{}, fmt.Errorf("%w: %s document contains no extractable text", domain.ErrInvalidArgument, strategy)
-	}
-	return domain.PreprocessedDocument{Document: document, Strategy: strategy, Sections: sections}, nil
+	return sections, err
 }
 
 func normalizeSections(sections []domain.PreprocessedSection, strategy string) []domain.PreprocessedSection {
@@ -165,7 +207,7 @@ func resolveStrategy(document domain.Document, requested string, source io.Reade
 	switch strategy {
 	case "", "auto":
 		return detectStrategy(document, source, contentSize)
-	case "plain", "text", "markdown", "pdf", "word", "xml", "wikipedia":
+	case "plain", "text", "markdown", "pdf", "word", "xml", "wikipedia", "legal", "json", "jsonl", "csv", "code", "html":
 		return strategy, nil
 	case "docx":
 		return "word", nil
@@ -194,12 +236,30 @@ func detectStrategy(document domain.Document, source io.ReaderAt, contentSize in
 	if isXMLMediaType(mediaType) || extension == ".xml" || extension == ".xsd" || extension == ".xsl" || extension == ".xslt" {
 		return "xml", nil
 	}
+	if mediaType == "application/json" || extension == ".json" {
+		return "json", nil
+	}
+	if extension == ".jsonl" || mediaType == "application/x-ndjson" {
+		return "jsonl", nil
+	}
+	if extension == ".csv" || mediaType == "text/csv" {
+		return "csv", nil
+	}
+	if extension == ".html" || extension == ".htm" || mediaType == "text/html" {
+		return "html", nil
+	}
+	if isCodeExtension(extension) {
+		return "code", nil
+	}
 	if mediaType == "text/markdown" || mediaType == "text/x-markdown" || extension == ".md" || extension == ".markdown" {
 		return "markdown", nil
 	}
 	if utf8.Valid(prefix) {
 		if bytes.HasPrefix(trimmed, []byte("<?xml")) {
 			return "xml", nil
+		}
+		if looksLikeSourceCode(string(prefix)) {
+			return "code", nil
 		}
 		return "text", nil
 	}

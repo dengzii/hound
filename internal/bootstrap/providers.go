@@ -95,6 +95,9 @@ func buildComponents(configValue config.Config) (components, error) {
 		uploadStore: uploadStore,
 		preprocessor: preprocessorsmart.New(preprocessorsmart.Config{
 			MaxExtractedBytes: preprocessingExtractionLimit(configValue),
+			PDFTextCommand:    configValue.Preprocessing.PDFTextCommand,
+			OCRCommand:        configValue.Preprocessing.OCRCommand,
+			LegacyDOCCommand:  configValue.Preprocessing.LegacyDOCCommand,
 		}),
 		chunker: smart.New(smart.Config{
 			DefaultSize:       configValue.Chunking.DefaultSize,
@@ -201,7 +204,10 @@ func buildLexicalIndex(configValue config.LexicalConfig) (ports.LexicalIndex, er
 	if !configValue.Enabled {
 		return nil, nil
 	}
-	index, err := lexicalbleve.New(lexicalbleve.Config{Path: configValue.Path})
+	index, err := lexicalbleve.New(lexicalbleve.Config{
+		Path:                      configValue.Path,
+		PersisterNapUnderNumFiles: configValue.PersisterNapUnderNumFiles,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("prepare lexical index: %w", err)
 	}
@@ -279,6 +285,7 @@ func buildVectorStore(configValue config.VectorConfig) (ports.VectorStore, error
 				Enabled:   configValue.Qdrant.ScalarQuantization.Enabled,
 				Quantile:  configValue.Qdrant.ScalarQuantization.Quantile,
 				AlwaysRAM: configValue.Qdrant.ScalarQuantization.AlwaysRAM,
+				Rescore:   configValue.Qdrant.ScalarQuantization.Rescore,
 			},
 		})
 		if err != nil {

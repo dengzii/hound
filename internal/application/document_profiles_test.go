@@ -55,3 +55,29 @@ func TestDocumentProfileRejectsUnknownTypeAndStrategyConflict(t *testing.T) {
 		t.Fatalf("expected strategy conflict, got %v", err)
 	}
 }
+
+func TestLegalProfileRoutesAndAppliesDefaults(t *testing.T) {
+	profile, exists, err := resolveIngestionDocumentProfile(IngestionDocumentTypeLegal)
+	if err != nil || !exists {
+		t.Fatalf("resolve legal profile: profile=%#v exists=%t err=%v", profile, exists, err)
+	}
+	preprocessing, chunking, err := applyIngestionProfileOptions(
+		domain.PreprocessingOptions{Strategy: "auto"},
+		domain.ChunkingOptions{},
+		profile,
+		true,
+	)
+	if err != nil {
+		t.Fatalf("apply legal defaults: %v", err)
+	}
+	if preprocessing.Strategy != "legal" || chunking.Size != 800 || chunking.Overlap != 80 || chunking.ParentSize != 2400 {
+		t.Fatalf("unexpected legal defaults: preprocessing=%#v chunking=%#v", preprocessing, chunking)
+	}
+	document := domain.Document{Title: "中华人民共和国测试法"}
+	if err := applyIngestionDocumentProfile(&document, profile, true); err != nil {
+		t.Fatalf("apply legal metadata: %v", err)
+	}
+	if document.Metadata["ingestion_document_type"] != "legal" || document.Metadata["content_subtype"] != "legal_document" || document.Metadata["domain"] != "law" {
+		t.Fatalf("unexpected legal metadata: %#v", document.Metadata)
+	}
+}

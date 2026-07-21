@@ -73,7 +73,7 @@ paths:
     post:
       operationId: uploadDocuments
       summary: Upload text, Markdown, PDF, DOCX, DOCM, or XML documents and queue them for ingestion
-      description: Files are streamed to durable local upload storage before the request is accepted. Preprocessing, chunking, embedding, and vector writes run asynchronously. PDF files must contain an extractable text layer; legacy DOC files must be converted to DOCX before upload.
+      description: Files are streamed to durable local upload storage before the request is accepted. Preprocessing, chunking, embedding, and vector writes run asynchronously. PDF text quality is validated after layout-aware extraction. Scanned PDFs and legacy DOC files require prior conversion unless optional server-side OCR or conversion commands are configured.
       requestBody:
         required: true
         content:
@@ -619,6 +619,20 @@ components:
           type: array
           items:
             type: string
+        legal_unit_type:
+          type: string
+          enum: [preamble, table_of_contents, article, article_group, supplementary, presidential_order, amendment, amendment_decision, attachment, consolidated_version]
+        article_number:
+          type: string
+          example: 第一百二十三条
+        clause_number:
+          type: string
+        page_start:
+          type: integer
+          minimum: 1
+        page_end:
+          type: integer
+          minimum: 1
         qa_id:
           type: string
         question:
@@ -741,7 +755,7 @@ components:
       properties:
         strategy:
           type: string
-          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, json, jsonl, csv, html, code, wikipedia, legal]
           default: auto
           description: Auto-detect by MIME type and filename, or force the independent preprocessing parser
     ChunkingOptions:
@@ -749,7 +763,7 @@ components:
       properties:
         strategy:
           type: string
-          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, json, jsonl, csv, html, code, wikipedia, legal]
           default: auto
           deprecated: true
           description: Compatibility alias for preprocessing.strategy; new clients should use the preprocessing object
@@ -765,6 +779,10 @@ components:
           type: integer
           minimum: 1
           description: Maximum Unicode span covered by one parent block; must be greater than or equal to size
+        max_tokens:
+          type: integer
+          minimum: 1
+          description: Conservative estimated token ceiling applied in addition to the Unicode character limit
     IngestDocumentsRequest:
       type: object
       required: [documents]
@@ -774,8 +792,8 @@ components:
           description: Explicit collection for legacy/custom routing; when document_type is provided it must match that type's collection
         document_type:
           type: string
-          enum: [document, qa, book, wikipedia]
-          description: Routes to documents, qa, books, or wikipedia and applies the matching metadata and preprocessing profile
+          enum: [document, qa, book, wikipedia, legal]
+          description: Routes to documents, qa, books, wikipedia, or laws and applies the matching metadata and preprocessing profile
         documents:
           type: array
           minItems: 1
@@ -801,11 +819,11 @@ components:
           description: Explicit collection for legacy/custom routing; when document_type is provided it must match that type's collection
         document_type:
           type: string
-          enum: [document, qa, book, wikipedia]
-          description: Routes to documents, qa, books, or wikipedia and applies the matching metadata and preprocessing profile
+          enum: [document, qa, book, wikipedia, legal]
+          description: Routes to documents, qa, books, wikipedia, or laws and applies the matching metadata and preprocessing profile
         strategy:
           type: string
-          enum: [auto, plain, text, markdown, pdf, word, docx, xml, wikipedia]
+          enum: [auto, plain, text, markdown, pdf, word, docx, xml, json, jsonl, csv, html, code, wikipedia, legal]
           default: auto
           description: Preprocessing strategy; auto-detect by each uploaded file's MIME type and filename, or force one parser for the full batch
         size:
@@ -815,6 +833,9 @@ components:
           type: integer
           minimum: 0
         parent_size:
+          type: integer
+          minimum: 1
+        max_tokens:
           type: integer
           minimum: 1
         metadata:

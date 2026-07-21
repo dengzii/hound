@@ -23,6 +23,8 @@ const (
 	parentIDMetadataKey   = "_system.parent_id"
 	recordKindMetadataKey = "_system.record_kind"
 	metadataJSONKey       = "_system.metadata"
+	parentContentKey      = "_system.parent_content"
+	parentMetadataJSONKey = "_system.parent_metadata"
 )
 
 func (store *Store) Upsert(ctx context.Context, collection string, records []ports.VectorRecord) error {
@@ -212,13 +214,15 @@ func (store *Store) List(ctx context.Context, query ports.VectorListQuery) (port
 			continue
 		}
 		records = append(records, ports.VectorRecord{
-			ID:         hit.ID,
-			DocumentID: hit.DocumentID,
-			ChunkID:    hit.ChunkID,
-			ParentID:   hit.ParentID,
-			Kind:       kind,
-			Content:    hit.Content,
-			Metadata:   hit.Metadata,
+			ID:             hit.ID,
+			DocumentID:     hit.DocumentID,
+			ChunkID:        hit.ChunkID,
+			ParentID:       hit.ParentID,
+			Kind:           kind,
+			Content:        hit.Content,
+			Metadata:       hit.Metadata,
+			ParentContent:  hit.ParentContent,
+			ParentMetadata: hit.ParentMetadata,
 		})
 	}
 	sort.Slice(records, func(left, right int) bool {
@@ -336,14 +340,23 @@ func encodeRecordMetadata(record ports.VectorRecord) (map[string]string, error) 
 		parentIDMetadataKey:   record.ParentID,
 		recordKindMetadataKey: string(kind),
 	}
-	if record.Metadata == nil {
-		return metadata, nil
+	if record.ParentContent != "" {
+		metadata[parentContentKey] = record.ParentContent
 	}
-	encoded, err := json.Marshal(record.Metadata)
-	if err != nil {
-		return nil, err
+	if record.Metadata != nil {
+		encoded, err := json.Marshal(record.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		metadata[metadataJSONKey] = string(encoded)
 	}
-	metadata[metadataJSONKey] = string(encoded)
+	if record.ParentMetadata != nil {
+		encoded, err := json.Marshal(record.ParentMetadata)
+		if err != nil {
+			return nil, err
+		}
+		metadata[parentMetadataJSONKey] = string(encoded)
+	}
 	return metadata, nil
 }
 
@@ -361,14 +374,20 @@ func chromemStoredHit(id, content string, internalMetadata map[string]string) (d
 	if err != nil {
 		return domain.SearchHit{}, err
 	}
+	parentMetadata, err := decodeJSONMetadata(internalMetadata, parentMetadataJSONKey)
+	if err != nil {
+		return domain.SearchHit{}, err
+	}
 	hit := domain.SearchHit{
-		ID:         id,
-		DocumentID: internalMetadata[documentIDMetadataKey],
-		ChunkID:    internalMetadata[chunkIDMetadataKey],
-		ParentID:   internalMetadata[parentIDMetadataKey],
-		Content:    content,
-		Metadata:   metadata,
-		RecordKind: internalMetadata[recordKindMetadataKey],
+		ID:             id,
+		DocumentID:     internalMetadata[documentIDMetadataKey],
+		ChunkID:        internalMetadata[chunkIDMetadataKey],
+		ParentID:       internalMetadata[parentIDMetadataKey],
+		Content:        content,
+		Metadata:       metadata,
+		RecordKind:     internalMetadata[recordKindMetadataKey],
+		ParentContent:  internalMetadata[parentContentKey],
+		ParentMetadata: parentMetadata,
 	}
 	if metadata != nil {
 		hit.URI, _ = metadata["uri"].(string)
@@ -401,7 +420,11 @@ func validatedDocumentIDs(values []string) (map[string]struct{}, error) {
 }
 
 func decodeUserMetadata(metadata map[string]string) (map[string]any, error) {
-	encoded, exists := metadata[metadataJSONKey]
+	return decodeJSONMetadata(metadata, metadataJSONKey)
+}
+
+func decodeJSONMetadata(metadata map[string]string, key string) (map[string]any, error) {
+	encoded, exists := metadata[key]
 	if !exists {
 		return nil, nil
 	}

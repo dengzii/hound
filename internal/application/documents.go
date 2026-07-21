@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dengzii/hound/internal/chunkquality"
 	"github.com/dengzii/hound/internal/domain"
 	"github.com/dengzii/hound/internal/ports"
 )
@@ -136,6 +137,7 @@ func (service *Service) prepareIngestionDocuments(ctx context.Context, request I
 	documents := make([]preparedIngestionDocument, 0, len(request.Documents))
 	titles := make([]string, 0, len(request.Documents))
 	seenDocumentIDs := make(map[string]struct{}, len(request.Documents))
+	seenContentHashes := make(map[string]int, len(request.Documents))
 	hasTitle := false
 	for index, input := range request.Documents {
 		if err := ctx.Err(); err != nil {
@@ -159,6 +161,14 @@ func (service *Service) prepareIngestionDocuments(ctx context.Context, request I
 			return "", nil, nil, fmt.Errorf("%w: documents[%d].id %q is duplicated", domain.ErrInvalidArgument, index, document.ID)
 		}
 		seenDocumentIDs[document.ID] = struct{}{}
+		contentHash := document.Source.ContentSHA256
+		if firstIndex, exists := seenContentHashes[contentHash]; exists {
+			return "", nil, nil, fmt.Errorf(
+				"%w: documents[%d].content duplicates documents[%d].content (sha256:%s)",
+				domain.ErrInvalidArgument, index, firstIndex, contentHash,
+			)
+		}
+		seenContentHashes[contentHash] = index
 		normalizedMetadata, err := normalizedDocumentMetadata(document)
 		if err != nil {
 			return "", nil, nil, fmt.Errorf("%w: documents[%d].metadata: %v", domain.ErrInvalidArgument, index, err)
@@ -235,6 +245,7 @@ func (service *Service) prepareUploadedDocuments(ctx context.Context, request In
 	documents := make([]preparedIngestionDocument, 0, len(request.Files))
 	titles := make([]string, 0, len(request.Files))
 	seenDocumentIDs := make(map[string]struct{}, len(request.Files))
+	seenContentHashes := make(map[string]int, len(request.Files))
 	for index, file := range request.Files {
 		if err := ctx.Err(); err != nil {
 			return "", nil, nil, err
@@ -288,6 +299,13 @@ func (service *Service) prepareUploadedDocuments(ctx context.Context, request In
 			return "", nil, nil, fmt.Errorf("%w: uploaded files[%d] resolves to duplicate document ID %q", domain.ErrInvalidArgument, index, document.ID)
 		}
 		seenDocumentIDs[document.ID] = struct{}{}
+		if firstIndex, exists := seenContentHashes[file.ContentSHA256]; exists {
+			return "", nil, nil, fmt.Errorf(
+				"%w: uploaded files[%d] duplicates uploaded files[%d] (sha256:%s)",
+				domain.ErrInvalidArgument, index, firstIndex, file.ContentSHA256,
+			)
+		}
+		seenContentHashes[file.ContentSHA256] = index
 		normalizedMetadata, err := normalizedDocumentMetadata(document)
 		if err != nil {
 			return "", nil, nil, fmt.Errorf("%w: uploaded files[%d].metadata: %v", domain.ErrInvalidArgument, index, err)
@@ -312,6 +330,7 @@ func (service *Service) prepareUploadedDocuments(ctx context.Context, request In
 }
 
 func prepareChunkedDocument(collection string, document domain.Document, chunks []domain.Chunk) (preparedIngestionDocument, error) {
+	chunks = chunkquality.Filter(chunks, true).Chunks
 	preparedParents := make([]domain.ParentChunk, 0)
 	preparedChunks := make([]domain.Chunk, 0, len(chunks))
 	parentIndexes := make(map[*domain.ParentChunk]int)
@@ -340,7 +359,7 @@ func prepareChunkedDocument(collection string, document domain.Document, chunks 
 				preparedParent.Start = chunk.Start
 				preparedParent.End = chunk.End
 			}
-			preparedParent.ID = deterministicParentID(document.ID, parentIndex)
+			preparedParent.ID = deterministicChunkID(document.ID, len(preparedChunks))
 			preparedParent.DocumentID = document.ID
 			preparedParent.Collection = collection
 			preparedParent.Position = parentIndex
@@ -472,13 +491,11 @@ func (service *Service) processIngestionJob(ctx context.Context, job ingestionJo
 		}
 
 		ingestedAt := time.Now().UTC().Format(time.RFC3339Nano)
-		parentVectors := make(map[string][]float32, len(document.Parents))
-		for index, chunk := range document.Chunks {
-			if _, exists := parentVectors[chunk.ParentID]; !exists {
-				parentVectors[chunk.ParentID] = embeddingResult.Embeddings[index].Vector
-			}
+		parents := make(map[string]domain.ParentChunk, len(document.Parents))
+		for _, parent := range document.Parents {
+			parents[parent.ID] = parent
 		}
-		vectorRecords := make([]ports.VectorRecord, 0, len(summaries)+len(document.Parents)+len(document.Chunks))
+		vectorRecords := make([]ports.VectorRecord, 0, len(summaries)+len(document.Chunks))
 		documentLexicalRecords := make([]ports.LexicalRecord, len(document.Chunks))
 		for index, summary := range summaries {
 			metadata := maps.Clone(summary.Metadata)
@@ -495,23 +512,6 @@ func (service *Service) processIngestionJob(ctx context.Context, job ingestionJo
 				Metadata:   metadata,
 			})
 		}
-		for _, parent := range document.Parents {
-			metadata := maps.Clone(parent.Metadata)
-			if metadata == nil {
-				metadata = make(map[string]any, 2)
-			}
-			metadata["task_id"] = job.TaskID
-			metadata["ingested_at"] = ingestedAt
-			vectorRecords = append(vectorRecords, ports.VectorRecord{
-				ID:         parent.ID,
-				DocumentID: document.ID,
-				ParentID:   parent.ID,
-				Kind:       ports.VectorRecordParent,
-				Vector:     append([]float32(nil), parentVectors[parent.ID]...),
-				Content:    parent.Content,
-				Metadata:   metadata,
-			})
-		}
 		for index, chunk := range document.Chunks {
 			metadata := maps.Clone(chunk.Metadata)
 			if metadata == nil {
@@ -522,7 +522,7 @@ func (service *Service) processIngestionJob(ctx context.Context, job ingestionJo
 			metadata["start_char"] = chunk.Start
 			metadata["end_char"] = chunk.End
 			metadata["ingested_at"] = ingestedAt
-			vectorRecords = append(vectorRecords, ports.VectorRecord{
+			record := ports.VectorRecord{
 				ID:         chunk.ID,
 				DocumentID: document.ID,
 				ChunkID:    chunk.ID,
@@ -531,7 +531,22 @@ func (service *Service) processIngestionJob(ctx context.Context, job ingestionJo
 				Vector:     embeddingResult.Embeddings[index].Vector,
 				Content:    chunk.Content,
 				Metadata:   metadata,
-			})
+			}
+			if chunk.ID == chunk.ParentID {
+				parent, exists := parents[chunk.ParentID]
+				if !exists {
+					return fmt.Errorf("parent chunk %q is missing for document %q", chunk.ParentID, document.ID)
+				}
+				parentMetadata := maps.Clone(parent.Metadata)
+				if parentMetadata == nil {
+					parentMetadata = make(map[string]any, 2)
+				}
+				parentMetadata["task_id"] = job.TaskID
+				parentMetadata["ingested_at"] = ingestedAt
+				record.ParentContent = parent.Content
+				record.ParentMetadata = parentMetadata
+			}
+			vectorRecords = append(vectorRecords, record)
 			documentLexicalRecords[index] = ports.LexicalRecord{
 				ID:         chunk.ID,
 				DocumentID: document.ID,

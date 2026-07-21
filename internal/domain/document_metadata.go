@@ -161,6 +161,9 @@ func NormalizeDocumentMetadata(input map[string]any) (map[string]any, error) {
 		"product",
 		"module",
 		"doc_kind",
+		"legal_unit_type",
+		"article_number",
+		"clause_number",
 	} {
 		if err := normalizeOptionalString(metadata, field); err != nil {
 			return nil, err

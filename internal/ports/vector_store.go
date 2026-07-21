@@ -22,14 +22,16 @@ const (
 )
 
 type VectorRecord struct {
-	ID         string
-	DocumentID string
-	ChunkID    string
-	ParentID   string
-	Kind       VectorRecordKind
-	Vector     []float32
-	Content    string
-	Metadata   map[string]any
+	ID             string
+	DocumentID     string
+	ChunkID        string
+	ParentID       string
+	Kind           VectorRecordKind
+	Vector         []float32
+	Content        string
+	Metadata       map[string]any
+	ParentContent  string
+	ParentMetadata map[string]any
 }
 
 type VectorQuery struct {

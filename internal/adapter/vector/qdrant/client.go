@@ -32,6 +32,7 @@ type ScalarQuantizationConfig struct {
 	Enabled   bool
 	Quantile  float64
 	AlwaysRAM bool
+	Rescore   bool
 }
 
 type Store struct {

@@ -44,6 +44,17 @@ func (preprocessor *Preprocessor) extractWord(ctx context.Context, source io.Rea
 	}
 	prefix = prefix[:read]
 	if strings.EqualFold(filepath.Ext(filename), ".doc") || bytes.HasPrefix(prefix, []byte{0xd0, 0xcf, 0x11, 0xe0}) {
+		if len(preprocessor.config.LegacyDOCCommand) > 0 {
+			content, err := preprocessor.runExternalTextCommand(ctx, preprocessor.config.LegacyDOCCommand, source, contentSize, ".doc")
+			if err != nil {
+				return nil, fmt.Errorf("convert legacy .doc: %w", err)
+			}
+			sections := externalTextSections(content, "word", "external_legacy_doc")
+			if len(sections) == 0 {
+				return nil, fmt.Errorf("legacy .doc conversion produced no text")
+			}
+			return sections, nil
+		}
 		return nil, fmt.Errorf("legacy .doc files are not supported; convert the document to DOCX")
 	}
 
@@ -322,6 +333,7 @@ func buildWordSections(blocks []wordBlock) []domain.PreprocessedSection {
 	current := make([]string, 0, 16)
 	heading := ""
 	headingLevel := 0
+	headingPath := []string(nil)
 	flush := func() {
 		text := strings.TrimSpace(strings.Join(current, "\n\n"))
 		if text == "" {
@@ -332,6 +344,7 @@ func buildWordSections(blocks []wordBlock) []domain.PreprocessedSection {
 		if heading != "" {
 			metadata["section"] = heading
 			metadata["heading_level"] = headingLevel
+			metadata["section_path"] = append([]string(nil), headingPath...)
 		}
 		sections = append(sections, domain.PreprocessedSection{Content: text, Metadata: metadata})
 		current = nil
@@ -341,6 +354,7 @@ func buildWordSections(blocks []wordBlock) []domain.PreprocessedSection {
 			flush()
 			heading = block.Heading
 			headingLevel = block.HeadingLevel
+			headingPath = updateHeadingPath(headingPath, heading, headingLevel)
 		}
 		current = append(current, block.Text)
 	}

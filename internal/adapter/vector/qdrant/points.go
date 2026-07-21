@@ -57,16 +57,21 @@ func (store *Store) Upsert(ctx context.Context, collection string, records []por
 		if err := validateRecordKind(kind); err != nil {
 			return err
 		}
-		payload := map[string]any{
-			internalPayloadKey: map[string]any{
-				"id":          record.ID,
-				"document_id": record.DocumentID,
-				"chunk_id":    record.ChunkID,
-				"parent_id":   record.ParentID,
-				"record_kind": string(kind),
-				"content":     record.Content,
-			},
+		internalPayload := map[string]any{
+			"id":          record.ID,
+			"document_id": record.DocumentID,
+			"chunk_id":    record.ChunkID,
+			"parent_id":   record.ParentID,
+			"record_kind": string(kind),
+			"content":     record.Content,
 		}
+		if record.ParentContent != "" {
+			internalPayload["parent_content"] = record.ParentContent
+		}
+		if record.ParentMetadata != nil {
+			internalPayload["parent_metadata"] = record.ParentMetadata
+		}
+		payload := map[string]any{internalPayloadKey: internalPayload}
 		if record.Metadata != nil {
 			payload["metadata"] = record.Metadata
 		}
@@ -180,18 +185,26 @@ func (store *Store) Search(ctx context.Context, queryValue ports.VectorQuery) ([
 		Params         *searchParams  `json:"params,omitempty"`
 		ScoreThreshold *float64       `json:"score_threshold,omitempty"`
 		WithPayload    bool           `json:"with_payload"`
+		WithVector     bool           `json:"with_vector"`
 	}{
 		Vector:      queryValue.Vector,
 		Filter:      filter,
 		Limit:       queryValue.TopK,
-		WithPayload: true,
+		WithPayload: false,
+		WithVector:  false,
 	}
 	hnswEf := store.hnswEf
 	if queryValue.HNSWEf != nil {
 		hnswEf = *queryValue.HNSWEf
 	}
-	if hnswEf > 0 {
+	if hnswEf > 0 || store.scalarQuantization.Enabled {
 		body.Params = &searchParams{HNSWEf: hnswEf}
+		if store.scalarQuantization.Enabled {
+			body.Params.Quantization = &quantizationSearchParams{
+				Ignore:  false,
+				Rescore: store.scalarQuantization.Rescore,
+			}
+		}
 	}
 	if queryValue.MinScore != 0 {
 		body.ScoreThreshold = &queryValue.MinScore
@@ -203,15 +216,38 @@ func (store *Store) Search(ctx context.Context, queryValue ports.VectorQuery) ([
 	if err := store.do(ctx, http.MethodPost, path, nil, body, &response); err != nil {
 		return nil, fmt.Errorf("search qdrant points: %w", err)
 	}
+	pointIDs := make([]string, len(response.Result))
+	for index, point := range response.Result {
+		pointIDs[index] = rawPointID(point.ID)
+	}
+	payloadPoints, err := store.retrievePoints(ctx, queryValue.Collection, pointIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load qdrant search payloads: %w", err)
+	}
+	payloadByID := make(map[string]scoredPoint, len(payloadPoints))
+	for _, point := range payloadPoints {
+		payloadByID[rawPointID(point.ID)] = point
+	}
 	hits := make([]domain.SearchHit, 0, len(response.Result))
 	for _, point := range response.Result {
-		hits = append(hits, searchHit(point))
+		payloadPoint, exists := payloadByID[rawPointID(point.ID)]
+		if !exists {
+			continue
+		}
+		payloadPoint.Score = point.Score
+		hits = append(hits, searchHit(payloadPoint))
 	}
 	return hits, nil
 }
 
 type searchParams struct {
-	HNSWEf int `json:"hnsw_ef"`
+	HNSWEf       int                       `json:"hnsw_ef,omitempty"`
+	Quantization *quantizationSearchParams `json:"quantization,omitempty"`
+}
+
+type quantizationSearchParams struct {
+	Ignore  bool `json:"ignore"`
+	Rescore bool `json:"rescore"`
 }
 
 func (store *Store) Get(ctx context.Context, collection string, ids []string) ([]domain.SearchHit, error) {
@@ -228,6 +264,21 @@ func (store *Store) Get(ctx context.Context, collection string, ids []string) ([
 		}
 		pointIDs[index] = deterministicPointID(id)
 	}
+	points, err := store.retrievePoints(ctx, collection, pointIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get qdrant points: %w", err)
+	}
+	hits := make([]domain.SearchHit, 0, len(points))
+	for _, point := range points {
+		hits = append(hits, searchHit(point))
+	}
+	return hits, nil
+}
+
+func (store *Store) retrievePoints(ctx context.Context, collection string, pointIDs []string) ([]scoredPoint, error) {
+	if len(pointIDs) == 0 {
+		return []scoredPoint{}, nil
+	}
 	body := struct {
 		IDs         []string `json:"ids"`
 		WithPayload bool     `json:"with_payload"`
@@ -238,13 +289,9 @@ func (store *Store) Get(ctx context.Context, collection string, ids []string) ([
 	}
 	path := "/collections/" + url.PathEscape(collection) + "/points"
 	if err := store.do(ctx, http.MethodPost, path, nil, body, &response); err != nil {
-		return nil, fmt.Errorf("get qdrant points: %w", err)
+		return nil, err
 	}
-	hits := make([]domain.SearchHit, 0, len(response.Result))
-	for _, point := range response.Result {
-		hits = append(hits, searchHit(point))
-	}
-	return hits, nil
+	return response.Result, nil
 }
 
 func (store *Store) List(ctx context.Context, queryValue ports.VectorListQuery) (ports.VectorRecordPage, error) {
@@ -299,13 +346,15 @@ func (store *Store) List(ctx context.Context, queryValue ports.VectorListQuery) 
 	for _, point := range response.Result.Points {
 		hit := searchHit(point)
 		page.Records = append(page.Records, ports.VectorRecord{
-			ID:         hit.ID,
-			DocumentID: hit.DocumentID,
-			ChunkID:    hit.ChunkID,
-			ParentID:   hit.ParentID,
-			Kind:       ports.VectorRecordKind(hit.RecordKind),
-			Content:    hit.Content,
-			Metadata:   hit.Metadata,
+			ID:             hit.ID,
+			DocumentID:     hit.DocumentID,
+			ChunkID:        hit.ChunkID,
+			ParentID:       hit.ParentID,
+			Kind:           ports.VectorRecordKind(hit.RecordKind),
+			Content:        hit.Content,
+			Metadata:       hit.Metadata,
+			ParentContent:  hit.ParentContent,
+			ParentMetadata: hit.ParentMetadata,
 		})
 	}
 	rawCursor := strings.TrimSpace(string(response.Result.NextPageOffset))
@@ -378,6 +427,8 @@ func searchHit(point scoredPoint) domain.SearchHit {
 	hit.ParentID, _ = internalPayload["parent_id"].(string)
 	hit.RecordKind, _ = internalPayload["record_kind"].(string)
 	hit.Content, _ = internalPayload["content"].(string)
+	hit.ParentContent, _ = internalPayload["parent_content"].(string)
+	hit.ParentMetadata, _ = internalPayload["parent_metadata"].(map[string]any)
 	hit.Metadata, _ = point.Payload["metadata"].(map[string]any)
 	if hit.Metadata != nil {
 		hit.URI, _ = hit.Metadata["uri"].(string)

@@ -1,10 +1,10 @@
 import { html } from "../ui.js";
 
 export const pages = [
-  { id: "api", label: "API Tester", title: "API Tester", description: "Build requests and inspect live service responses.", icon: "terminal" },
-  { id: "upload", label: "Document Upload", title: "Document Upload", description: "Upload source files and configure ingestion.", icon: "upload" },
-  { id: "queue", label: "Ingestion Queue", title: "Ingestion Queue", description: "Monitor queued and active ingestion tasks.", icon: "queue" },
-  { id: "database", label: "Database", title: "Database", description: "Inspect vector storage health and records.", icon: "database" },
+  { id: "api", label: "API Tester", title: "API Tester", icon: "terminal" },
+  { id: "upload", label: "Document Upload", title: "Document Upload", icon: "upload" },
+  { id: "queue", label: "Ingestion Queue", title: "Ingestion Queue", icon: "queue" },
+  { id: "database", label: "Database", title: "Database", icon: "database" },
 ];
 
 function NavigationIcon({ name }) {
@@ -20,14 +20,14 @@ function NavigationIcon({ name }) {
   return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14v11H5zM8 10l2 2-2 2m4 0h4" /></svg>`;
 }
 
-export function AppShell({ activePage, health, onNavigate, children }) {
+export function AppShell({ activePage, onNavigate, children }) {
   const page = pages.find((item) => item.id === activePage) ?? pages[0];
   return html`
     <div class="app-shell">
       <aside class="app-sidebar">
         <div class="sidebar-brand" aria-label="Hound admin">
           <span class="brand-mark">R</span>
-          <span class="brand-copy"><strong>Hound</strong><small>Admin</small></span>
+          <span class="brand-copy"><strong>Hound</strong></span>
         </div>
         <nav class="sidebar-navigation" aria-label="Primary navigation">
           ${pages.map((item) => html`
@@ -44,11 +44,7 @@ export function AppShell({ activePage, health, onNavigate, children }) {
 
       <section class="app-workspace">
         <header class="app-header">
-          <div class="page-heading"><h1>${page.title}</h1><p>${page.description}</p></div>
-          <div class=${`service-status ${health.state}`} aria-live="polite">
-            <span class=${`health-dot ${health.state}`}></span>
-            <span>${health.label}</span>
-          </div>
+          <div class="page-heading"><h1>${page.title}</h1></div>
         </header>
         <div class="content-scroll">
           <main class=${`page-content page-content-${activePage}`}>${children}</main>

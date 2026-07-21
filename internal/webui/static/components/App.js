@@ -12,7 +12,6 @@ function tabFromLocation() {
 
 export function App() {
   const [activeTab, setActiveTab] = useState(tabFromLocation);
-  const [health, setHealth] = useState({ label: "Checking service", state: "" });
   const [queueRevision, setQueueRevision] = useState(0);
   const [collectionCatalog, setCollectionCatalog] = useState({
     collections: [], defaultCollection: "", loading: true, error: "",
@@ -39,19 +38,6 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/readyz")
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        if (!cancelled) setHealth({ label: "Service online", state: "online" });
-      })
-      .catch(() => {
-        if (!cancelled) setHealth({ label: "Service unavailable", state: "offline" });
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
     refreshCollections();
   }, [refreshCollections]);
 
@@ -74,7 +60,7 @@ export function App() {
   const markQueueStale = () => setQueueRevision((value) => value + 1);
 
   return html`
-    <${AppShell} activePage=${activeTab} health=${health} onNavigate=${activateTab}>
+    <${AppShell} activePage=${activeTab} onNavigate=${activateTab}>
       <${ApiTester} active=${activeTab === "api"} collectionCatalog=${collectionCatalog}
         onQueueStale=${markQueueStale} onCollectionsStale=${refreshCollections} />
       <${DocumentUpload} active=${activeTab === "upload"} collectionCatalog=${collectionCatalog}

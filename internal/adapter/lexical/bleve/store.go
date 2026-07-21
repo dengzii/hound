@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	bleve "github.com/blevesearch/bleve/v2"
+	"github.com/blevesearch/bleve/v2/index/scorch"
 	"github.com/blevesearch/bleve/v2/search/query"
 
 	"github.com/dengzii/hound/internal/domain"
@@ -20,20 +22,24 @@ import (
 )
 
 const (
-	contentField      = "content"
-	documentIDField   = "document_id"
-	chunkIDField      = "chunk_id"
-	parentIDField     = "parent_id"
-	metadataJSONField = "metadata_json"
-	filterTokensField = "filter_tokens"
+	contentField                 = "content"
+	documentIDField              = "document_id"
+	chunkIDField                 = "chunk_id"
+	parentIDField                = "parent_id"
+	metadataJSONField            = "metadata_json"
+	filterTokensField            = "filter_tokens"
+	matchingIDsPageSize          = 1024
+	scorchAsyncErrorCallbackName = "hound-lexical"
 )
 
 type Config struct {
-	Path string
+	Path                      string
+	PersisterNapUnderNumFiles int
 }
 
 type Store struct {
-	root string
+	root                      string
+	persisterNapUnderNumFiles int
 
 	lifecycleMu sync.Mutex
 	closed      bool
@@ -41,6 +47,8 @@ type Store struct {
 
 	indexesMu sync.Mutex
 	indexes   map[string]bleve.Index
+
+	writeMu sync.Mutex
 }
 
 type storedRecord struct {
@@ -54,6 +62,8 @@ type storedRecord struct {
 
 var _ ports.LexicalIndex = (*Store)(nil)
 
+var registerScorchCallbacks sync.Once
+
 func New(config Config) (*Store, error) {
 	root := strings.TrimSpace(config.Path)
 	if root == "" {
@@ -66,7 +76,19 @@ func New(config Config) (*Store, error) {
 	if err := os.MkdirAll(absRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("create bleve lexical index path: %w", err)
 	}
-	return &Store{root: absRoot, indexes: make(map[string]bleve.Index)}, nil
+	if config.PersisterNapUnderNumFiles < 0 {
+		return nil, fmt.Errorf("bleve persister nap file threshold cannot be negative")
+	}
+	registerScorchCallbacks.Do(func() {
+		scorch.RegistryAsyncErrorCallbacks[scorchAsyncErrorCallbackName] = func(err error, path string) {
+			slog.Error("Bleve async error", "path", path, "error", err)
+		}
+	})
+	return &Store{
+		root:                      absRoot,
+		persisterNapUnderNumFiles: config.PersisterNapUnderNumFiles,
+		indexes:                   make(map[string]bleve.Index),
+	}, nil
 }
 
 func (store *Store) Upsert(ctx context.Context, collection string, records []ports.LexicalRecord) error {
@@ -75,6 +97,8 @@ func (store *Store) Upsert(ctx context.Context, collection string, records []por
 		return err
 	}
 	defer release()
+	store.writeMu.Lock()
+	defer store.writeMu.Unlock()
 	if len(records) == 0 {
 		return nil
 	}
@@ -107,6 +131,8 @@ func (store *Store) Replace(ctx context.Context, collection string, documentIDs 
 		return err
 	}
 	defer release()
+	store.writeMu.Lock()
+	defer store.writeMu.Unlock()
 	searchQuery, targetDocuments, err := documentIDsQuery(documentIDs)
 	if err != nil {
 		return err
@@ -145,7 +171,6 @@ func (store *Store) Replace(ctx context.Context, collection string, documentIDs 
 	if batch.Size() == 0 {
 		return nil
 	}
-	// TODO: Route bulk replacements through a bounded single writer that coalesces records across ingestion tasks.
 	if err := index.Batch(batch); err != nil {
 		return fmt.Errorf("replace bleve lexical records: %w", err)
 	}
@@ -237,6 +262,8 @@ func (store *Store) Delete(ctx context.Context, selector ports.DeleteSelector) e
 		return err
 	}
 	defer release()
+	store.writeMu.Lock()
+	defer store.writeMu.Unlock()
 	modes := 0
 	if len(selector.IDs) > 0 {
 		modes++
@@ -361,10 +388,11 @@ func (store *Store) collection(name string, create bool) (bleve.Index, error) {
 		index bleve.Index
 		err   error
 	)
+	runtimeConfig := store.runtimeConfig()
 	if statErr == nil {
-		index, err = bleve.Open(path)
+		index, err = bleve.OpenUsing(path, runtimeConfig)
 	} else if errors.Is(statErr, os.ErrNotExist) {
-		index, err = bleve.New(path, indexMapping())
+		index, err = bleve.NewUsing(path, indexMapping(), bleve.Config.DefaultIndexType, bleve.Config.DefaultKVStore, runtimeConfig)
 	} else {
 		return nil, fmt.Errorf("inspect bleve lexical collection %q: %w", name, statErr)
 	}
@@ -373,6 +401,18 @@ func (store *Store) collection(name string, create bool) (bleve.Index, error) {
 	}
 	store.indexes[name] = index
 	return index, nil
+}
+
+func (store *Store) runtimeConfig() map[string]interface{} {
+	config := map[string]interface{}{
+		"asyncErrorCallbackName": scorchAsyncErrorCallbackName,
+	}
+	if store.persisterNapUnderNumFiles > 0 {
+		config["scorchPersisterOptions"] = map[string]interface{}{
+			"PersisterNapUnderNumFiles": store.persisterNapUnderNumFiles,
+		}
+	}
+	return config
 }
 
 func collectionDirectory(collection string) string {
@@ -389,35 +429,38 @@ func boundedSearchSize(count uint64) int {
 }
 
 func matchingIDs(ctx context.Context, index bleve.Index, searchQuery query.Query, filter domain.Filter) ([]string, error) {
-	docCount, err := index.DocCount()
-	if err != nil {
-		return nil, fmt.Errorf("count bleve lexical records for deletion: %w", err)
-	}
-	if docCount == 0 {
-		return nil, nil
-	}
-	request := bleve.NewSearchRequestOptions(searchQuery, boundedSearchSize(docCount), 0, false)
+	request := bleve.NewSearchRequestOptions(searchQuery, matchingIDsPageSize, 0, false)
+	request.SortBy([]string{"_id"})
 	if len(filter) > 0 {
 		request.Fields = []string{metadataJSONField}
 	}
-	result, err := index.SearchInContext(ctx, request)
-	if err != nil {
-		return nil, fmt.Errorf("find bleve lexical records for deletion: %w", err)
-	}
-	ids := make([]string, 0, len(result.Hits))
-	for _, match := range result.Hits {
-		if len(filter) > 0 {
-			metadata, err := decodeStoredMetadata(match.Fields[metadataJSONField])
-			if err != nil {
-				return nil, fmt.Errorf("decode bleve lexical record %q metadata: %w", match.ID, err)
-			}
-			if !metadataMatchesFilter(metadata, filter) {
-				continue
-			}
+	ids := make([]string, 0, matchingIDsPageSize)
+	for {
+		result, err := index.SearchInContext(ctx, request)
+		if err != nil {
+			return nil, fmt.Errorf("find bleve lexical records for deletion: %w", err)
 		}
-		ids = append(ids, match.ID)
+		for _, match := range result.Hits {
+			if len(filter) > 0 {
+				metadata, err := decodeStoredMetadata(match.Fields[metadataJSONField])
+				if err != nil {
+					return nil, fmt.Errorf("decode bleve lexical record %q metadata: %w", match.ID, err)
+				}
+				if !metadataMatchesFilter(metadata, filter) {
+					continue
+				}
+			}
+			ids = append(ids, match.ID)
+		}
+		if len(result.Hits) < matchingIDsPageSize {
+			return ids, nil
+		}
+		last := result.Hits[len(result.Hits)-1]
+		if len(last.Sort) != 1 {
+			return nil, fmt.Errorf("page bleve lexical records for deletion: expected one sort key, got %d", len(last.Sort))
+		}
+		request.SetSearchAfter(append([]string(nil), last.Sort...))
 	}
-	return ids, nil
 }
 
 func documentIDsQuery(documentIDs []string) (query.Query, map[string]struct{}, error) {

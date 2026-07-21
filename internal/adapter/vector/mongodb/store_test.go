@@ -34,6 +34,28 @@ func TestLogicalCollectionNamePrefersStoredLogicalName(t *testing.T) {
 	}
 }
 
+func TestMongoRecordConversionsPreserveParentCarrier(t *testing.T) {
+	stored := storedRecord{
+		ID:             "child-1",
+		DocumentID:     "doc-1",
+		ChunkID:        "child-1",
+		ParentID:       "child-1",
+		RecordKind:     string(ports.VectorRecordChild),
+		Content:        "child content",
+		Metadata:       map[string]any{"section": "article"},
+		ParentContent:  "parent content",
+		ParentMetadata: map[string]any{"chapter": "one"},
+	}
+	hits := searchHits([]storedRecord{stored})
+	if len(hits) != 1 || hits[0].ParentContent != "parent content" || hits[0].ParentMetadata["chapter"] != "one" {
+		t.Fatalf("parent carrier was not preserved in search hit: %#v", hits)
+	}
+	record := vectorRecord(stored)
+	if record.ParentContent != "parent content" || record.ParentMetadata["chapter"] != "one" {
+		t.Fatalf("parent carrier was not preserved in vector record: %#v", record)
+	}
+}
+
 func TestMongoVectorFilterMapsMetadataAndInternalFields(t *testing.T) {
 	filter, err := mongoVectorFilter(domain.Filter{
 		"status": "active",

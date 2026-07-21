@@ -218,7 +218,19 @@ func (service *Service) searchParents(
 	}
 	parents := make(map[string]domain.SearchHit, len(parentRecords))
 	for _, parent := range parentRecords {
-		if parent.RecordKind != string(ports.VectorRecordParent) {
+		switch parent.RecordKind {
+		case string(ports.VectorRecordParent):
+		case string(ports.VectorRecordChild):
+			if strings.TrimSpace(parent.ParentContent) == "" {
+				return SearchResult{}, fmt.Errorf("parent carrier %q has no parent content", parent.ID)
+			}
+			parent.Content = parent.ParentContent
+			parent.Metadata = maps.Clone(parent.ParentMetadata)
+			parent.URI = ""
+			if parent.Metadata != nil {
+				parent.URI, _ = parent.Metadata["uri"].(string)
+			}
+		default:
 			return SearchResult{}, fmt.Errorf("parent record %q has kind %q", parent.ID, parent.RecordKind)
 		}
 		parents[parent.ID] = parent

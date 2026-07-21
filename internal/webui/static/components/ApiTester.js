@@ -1,4 +1,4 @@
-import { endpoints, fieldHelp, fieldLabel, optionSets } from "../endpoints.js";
+import { chunkingDefaultsForDocumentType, endpoints, fieldHelp, fieldLabel, optionSets } from "../endpoints.js";
 import { html, useEffect, useRef, useState } from "../ui.js";
 import { cloneValue, compactPayload, FormError, readResponse } from "../utils.js";
 import { ApiResponseContent } from "./ApiResponse.js";
@@ -6,9 +6,25 @@ import { CollectionSelect, Placeholder, StatusBadge } from "./common.js";
 
 const numericKeys = new Set([
   "top_k", "hnsw_ef", "min_score", "evidence_limit", "vector_weight", "keyword_weight", "max_steps",
-  "size", "overlap", "parent_size", "file_size", "page",
+  "size", "overlap", "parent_size", "max_tokens", "file_size", "page",
 ]);
-const integerKeys = new Set(["top_k", "hnsw_ef", "evidence_limit", "max_steps", "size", "overlap", "parent_size", "file_size", "page"]);
+const integerKeys = new Set(["top_k", "hnsw_ef", "evidence_limit", "max_steps", "size", "overlap", "parent_size", "max_tokens", "file_size", "page"]);
+const defaultPlaceholders = {
+  content_sha256: "Not provided",
+  file_size: "Unknown",
+  filename: "Not specified",
+  hnsw_ef: "Server default",
+  instruction: "No override",
+  instructions: "No additional instructions",
+  max_tokens: "No token limit",
+  min_score: "No minimum",
+  model: "Configured model",
+  page: "Not specified",
+  path: "Not specified",
+  region: "Provider default",
+  section: "Not specified",
+  uri: "Not specified",
+};
 
 function readPath(root, path) {
   return path.reduce((value, segment) => value?.[segment], root);
@@ -28,6 +44,10 @@ function updatePath(root, path, value) {
   });
   target[path[path.length - 1]] = value;
   return next;
+}
+
+function usesChunkingDefaults(chunking, defaults) {
+  return ["size", "overlap", "parent_size"].every((key) => chunking?.[key] === defaults[key] || chunking?.[key] === "");
 }
 
 function parseJSONFields(value, validate, path = []) {
@@ -114,6 +134,7 @@ function validateRequestPayload(payload, endpointID) {
       validateNumber(payload.chunking?.size, "Chunk size", ["chunking", "size"], { integer: true, min: 1 });
       validateNumber(payload.chunking?.overlap, "Chunk overlap", ["chunking", "overlap"], { integer: true, min: 0 });
       validateNumber(payload.chunking?.parent_size, "Parent size", ["chunking", "parent_size"], { integer: true, min: 1 });
+      validateNumber(payload.chunking?.max_tokens, "Maximum tokens", ["chunking", "max_tokens"], { integer: true, min: 1 });
       if (payload.chunking?.size !== undefined && payload.chunking?.overlap >= payload.chunking.size) {
         throw new FormError("Chunk overlap must be smaller than chunk size.", ["chunking", "overlap"]);
       }
@@ -184,6 +205,7 @@ function buildRequestPayload(formValue, endpoint, validate = false) {
 function RequestControl({ fieldKey, value, path, collectionCatalog, onChange }) {
   const encodedPath = JSON.stringify(path);
   const help = fieldHelp(fieldKey);
+  const placeholder = defaultPlaceholders[fieldKey];
   const wide = ["query", "content", "instruction", "instructions", "input_text"].includes(fieldKey) ? "wide-field" : "";
   if (fieldKey === "collection") {
     return html`
@@ -220,14 +242,14 @@ function RequestControl({ fieldKey, value, path, collectionCatalog, onChange }) 
     `;
   }
   if (numericKeys.has(fieldKey) || typeof value === "number") {
-    const minimum = ["top_k", "hnsw_ef", "evidence_limit", "max_steps", "size", "parent_size", "page"].includes(fieldKey)
+    const minimum = ["top_k", "hnsw_ef", "evidence_limit", "max_steps", "size", "parent_size", "max_tokens", "page"].includes(fieldKey)
       ? 1 : ["vector_weight", "keyword_weight", "overlap", "file_size"].includes(fieldKey) ? 0 : undefined;
     return html`
       <label class=${wide}>
         <span>${fieldLabel(fieldKey)}</span>
         <input type="number" value=${value ?? ""} step=${integerKeys.has(fieldKey) ? "1" : "0.01"}
           min=${minimum} max=${fieldKey === "top_k" ? 100 : fieldKey === "evidence_limit" ? 20 : undefined}
-          inputMode="decimal" data-path=${encodedPath}
+          inputMode="decimal" placeholder=${placeholder} data-path=${encodedPath}
           onInput=${(event) => onChange(path, event.currentTarget.value.trim() === "" ? "" : Number(event.currentTarget.value))} />
         ${help && html`<small>${help}</small>`}
       </label>
@@ -239,16 +261,18 @@ function RequestControl({ fieldKey, value, path, collectionCatalog, onChange }) 
       <span>${fieldLabel(fieldKey)}</span>
       ${multiline
         ? html`<textarea rows=${fieldKey === "content" ? 4 : 3} value=${value ?? ""} data-path=${encodedPath}
+            placeholder=${placeholder}
             onInput=${(event) => onChange(path, event.currentTarget.value)}></textarea>`
         : html`<input type=${fieldKey === "url" ? "url" : "text"} autocomplete="off" value=${value ?? ""}
-            data-path=${encodedPath} onInput=${(event) => onChange(path, event.currentTarget.value)} />`}
+            placeholder=${placeholder} data-path=${encodedPath}
+            onInput=${(event) => onChange(path, event.currentTarget.value)} />`}
       ${help && html`<small>${help}</small>`}
     </label>
   `;
 }
 
 function JSONControl({ fieldKey, value, path, onChange }) {
-  const text = typeof value === "string" ? value : value && Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
+  const text = typeof value === "string" ? value : value ? JSON.stringify(value, null, 2) : "";
   return html`
     <label class="wide-field json-field">
       <span>${fieldLabel(fieldKey)}</span>
@@ -337,7 +361,13 @@ export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectio
     setFormValue((current) => {
       const next = updatePath(current, path, value);
       if (selectedID === "documents" && path.length === 1 && path[0] === "collection" && value) next.document_type = "";
-      if (selectedID === "documents" && path.length === 1 && path[0] === "document_type" && value) next.collection = "";
+      if (selectedID === "documents" && path.length === 1 && path[0] === "document_type" && value) {
+        next.collection = "";
+        const currentDefaults = chunkingDefaultsForDocumentType(current.document_type);
+        if (usesChunkingDefaults(current.chunking, currentDefaults)) {
+          next.chunking = { ...next.chunking, ...chunkingDefaultsForDocumentType(value) };
+        }
+      }
       drafts.current.set(selectedID, next);
       return next;
     });
@@ -440,7 +470,6 @@ export function ApiTester({ active, collectionCatalog, onQueueStale, onCollectio
     <section id="api-tab" class="tab-panel api-tab" role="tabpanel" aria-labelledby="api-tab-button" hidden=${!active}>
       <section class="workspace-toolbar endpoint-toolbar">
         <label class="endpoint-selector">
-          <span>Endpoint</span>
           <select value=${selectedID} disabled=${pending} onChange=${(event) => selectEndpoint(event.currentTarget.value)}>
             ${endpoints.map((endpoint) => html`
               <option value=${endpoint.id} key=${endpoint.id}>${endpoint.label}</option>
