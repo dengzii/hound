@@ -15,7 +15,7 @@ remain available for chunking after their markup is removed.
 
 Run it against a local Parquet part:
 
-```bash
+```shell
 go run ./cmd/wikipedia-inspect \
   -source /srv/datasets/wikipedia/zh/train/train_part_050.parquet \
   -articles 3
@@ -23,17 +23,10 @@ go run ./cmd/wikipedia-inspect \
 
 Or inspect an HTTP-served part:
 
-```powershell
+```shell
 go run ./cmd/wikipedia-inspect `
   -source https://datasets.example.org/wikipedia/zh/train_part_050.parquet `
   -articles 3
-```
-
-An SSH-accessible file can be copied locally before inspection:
-
-```powershell
-scp user@example.org:/srv/datasets/wikipedia/zh/train_part_050.parquet $env:TEMP/train_part_050.parquet
-go run ./cmd/wikipedia-inspect -source $env:TEMP/train_part_050.parquet -articles 3
 ```
 
 Use `-json` for a structured report or override `-size`, `-overlap`, and

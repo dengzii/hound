@@ -1,0 +1,56 @@
+{"id":"fuzzy-schrodinger-cat","query":"那只在盒子里既像活着又像死了的猫是在讲什么","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","colloquial"],"relevant":[{"titles":["薛定谔猫","薛丁格的貓"]}]}
+{"id":"fuzzy-turing-test","query":"用聊天来判断机器会不会思考的那个模仿游戏叫什么","intent":"factoid","difficulty":"hard","tags":["fuzzy","entity_omitted","paraphrase"],"relevant":[{"titles":["图灵测试","圖靈測試"]}]}
+{"id":"fuzzy-ship-theseus","query":"一艘船的零件逐个换完后还是不是原来那艘船 这个思想实验","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","philosophy"],"relevant":[{"titles":["忒修斯之船","特修斯之船"]}]}
+{"id":"fuzzy-event-horizon","query":"黑洞周围那条连光都无法返回的无形边界","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","science"],"relevant":[{"titles":["事件视界","事件視界"]}]}
+{"id":"fuzzy-butterfly-effect","query":"巴西一只蝴蝶扇翅膀可能让得州出现龙卷风说的是什么","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","paraphrase"],"relevant":[{"titles":["蝴蝶效应","蝴蝶效應"]}]}
+{"id":"fuzzy-hilbert-hotel","query":"客房全满却还能不断接待新客人的无限旅馆悖论","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","mathematics"],"relevant":[{"titles":["希尔伯特旅馆悖论","希爾伯特旅館悖論"]}]}
+{"id":"fuzzy-barber-paradox","query":"只给所有不给自己刮胡子的人刮胡子的理发师悖论","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","logic"],"relevant":[{"titles":["理发师悖论","理髮師悖論","罗素悖论","羅素悖論"]}]}
+{"id":"fuzzy-prisoners-dilemma","query":"两个嫌疑人分开审讯 各自背叛最合理但合作结果更好的博弈","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","economics"],"relevant":[{"titles":["囚徒困境","囚徒困境悖论"]}]}
+{"id":"fuzzy-trolley-problem","query":"失控车辆面前扳道岔牺牲一个人救五个人的伦理问题","intent":"definition","difficulty":"hard","tags":["fuzzy","entity_omitted","ethics"],"relevant":[{"titles":["电车难题","有轨电车难题","電車難題"]}]}
+{"id":"fuzzy-eratosthenes","query":"古希腊谁通过两地正午影子角度估算出了地球周长","intent":"factoid","difficulty":"hard","tags":["fuzzy","entity_omitted","historical_method"],"relevant":[{"titles":["埃拉托斯特尼","埃拉托斯特尼斯"]}]}
+{"id":"ambiguous-mercury","query":"不是温度计里的金属 离太阳最近的那个水星为什么昼夜温差极大","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","entity_disambiguation"],"relevant":[{"titles":["水星"]}]}
+{"id":"ambiguous-java","query":"不是岛屿也不是咖啡 Java作为编程语言最初由哪个公司开发","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","mixed_language"],"relevant":[{"titles":["Java","Java (程式語言)","Java (编程语言)"]}]}
+{"id":"ambiguous-python","query":"这里的Python不是蛇 它的第一版由谁发布","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","mixed_language"],"relevant":[{"titles":["Python","Python (程式語言)","Python (编程语言)"]}]}
+{"id":"ambiguous-apple","query":"卖iPhone的苹果而不是水果 这家公司由谁共同创立","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","entity_disambiguation"],"relevant":[{"titles":["苹果公司","蘋果公司"]}]}
+{"id":"ambiguous-ankara","query":"土耳其这个国家的首都不是伊斯坦布尔 那正确答案是什么","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","geography"],"relevant":[{"titles":["安卡拉"]}]}
+{"id":"ambiguous-jordan","query":"我说的是穿23号球衣的飞人乔丹 不是中东国家","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","entity_disambiguation"],"relevant":[{"titles":["迈克尔·乔丹","米高·佐敦","麥可·喬丹"]}]}
+{"id":"ambiguous-amazon","query":"不是购物网站 亚马逊河最终流入哪个大洋","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","geography"],"relevant":[{"titles":["亚马逊河","亞馬遜河"]}]}
+{"id":"ambiguous-great-wall","query":"有人说从月球肉眼能看到的那个中国古代防御工程 实际上叫什么","intent":"factoid","difficulty":"hard","tags":["ambiguous","misconception","entity_omitted"],"relevant":[{"titles":["长城","長城","万里长城","萬里長城"]}]}
+{"id":"ambiguous-k2","query":"K2不是维生素 我问的是世界第二高峰","intent":"factoid","difficulty":"hard","tags":["ambiguous","negative_context","short_alias"],"relevant":[{"titles":["乔戈里峰","喬戈里峰","K2"]}]}
+{"id":"ambiguous-big-apple","query":"Big Apple这个绰号指的是哪座城市","intent":"factoid","difficulty":"hard","tags":["ambiguous","alias","mixed_language"],"relevant":[{"titles":["纽约市","紐約市","纽约"]}]}
+{"id":"typo-relativity","query":"爱因斯坦的狭义相队论为什么说光速不随观察者改变","intent":"factoid","difficulty":"extreme","tags":["typo","science"],"relevant":[{"titles":["狭义相对论","狹義相對論"]}]}
+{"id":"typo-entanglement","query":"量子纠产为什么被爱因斯坦称为幽灵般的超距作用","intent":"factoid","difficulty":"extreme","tags":["typo","science"],"relevant":[{"titles":["量子纠缠","量子纏結","量子纠结"]}]}
+{"id":"typo-sahara","query":"撒哈拉沙莫为什么白天和夜晚温差那么大","intent":"factoid","difficulty":"extreme","tags":["typo","geography"],"relevant":[{"titles":["撒哈拉沙漠"]}]}
+{"id":"typo-wooden-ox","query":"诸葛亮传说中的木牛流码到底是什么运输工具","intent":"definition","difficulty":"extreme","tags":["typo","historical"],"relevant":[{"titles":["木牛流马","木牛流馬"]}]}
+{"id":"typo-darwin","query":"达耳文用自然选择解释物种变化的理论叫什么","intent":"factoid","difficulty":"extreme","tags":["typo","person_alias"],"relevant":[{"titles":["查尔斯·达尔文","查爾斯·達爾文","达尔文"]}]}
+{"id":"typo-godel","query":"哥徳尔不完备定理对形式系统说了什么","intent":"definition","difficulty":"extreme","tags":["typo","mathematics"],"relevant":[{"titles":["哥德尔不完备定理","哥德爾不完備定理"]}]}
+{"id":"typo-armstrong","query":"尼尔阿姆斯特郎在阿波罗十一号任务中说的第一句话","intent":"factoid","difficulty":"extreme","tags":["typo","missing_punctuation","person_alias"],"relevant":[{"titles":["尼尔·阿姆斯特朗","尼爾·阿姆斯壯"]}]}
+{"id":"typo-pangaea","query":"恐龙早期生活时各大陆连在一起的盘古大路后来怎么分裂","intent":"factoid","difficulty":"extreme","tags":["typo","science"],"relevant":[{"titles":["盘古大陆","盤古大陸"]}]}
+{"id":"typo-magellan","query":"麦哲轮船队第一次环球航行最终由谁完成","intent":"factoid","difficulty":"extreme","tags":["typo","historical"],"relevant":[{"titles":["斐迪南·麦哲伦","斐迪南·麥哲倫","麦哲伦"]}]}
+{"id":"typo-penicillin","query":"弗莱明发现青霉数的过程是不是一次实验污染","intent":"factoid","difficulty":"extreme","tags":["typo","science"],"relevant":[{"titles":["青霉素","盤尼西林"]},{"titles":["亚历山大·弗莱明","亞歷山大·弗萊明"]}]}
+{"id":"traditional-yushan","query":"臺灣海拔最高的山峰是哪一座","intent":"factoid","difficulty":"medium","tags":["traditional_chinese","geography"],"relevant":[{"titles":["玉山"]}]}
+{"id":"traditional-evolution","query":"哪位英國博物學家以自然選擇解釋生物演化","intent":"factoid","difficulty":"medium","tags":["traditional_chinese","person_description"],"relevant":[{"titles":["查尔斯·达尔文","查爾斯·達爾文"]}]}
+{"id":"traditional-gravity","query":"牛頓提出的萬有引力定律如何描述兩物體之間的作用力","intent":"definition","difficulty":"medium","tags":["traditional_chinese","science"],"relevant":[{"titles":["万有引力定律","萬有引力定律"]}]}
+{"id":"mixed-event-horizon","query":"event horizon 为什么被称为黑洞的 point of no return","intent":"definition","difficulty":"hard","tags":["mixed_language","science"],"relevant":[{"titles":["事件视界","事件視界"]}]}
+{"id":"mixed-dna","query":"DNA double helix 的两条链为什么是 antiparallel","intent":"factoid","difficulty":"hard","tags":["mixed_language","science"],"relevant":[{"titles":["DNA","脱氧核糖核酸","去氧核糖核酸"]},{"titles":["核酸双螺旋","核酸雙螺旋"]}]}
+{"id":"mixed-crispr","query":"CRISPR gene scissors 是怎样利用Cas9定位并切断DNA的","intent":"how_to","difficulty":"hard","tags":["mixed_language","acronym","science"],"relevant":[{"titles":["CRISPR","CRISPR基因编辑"]}]}
+{"id":"mixed-gps","query":"GPS卫星为什么必须修正 special relativity 和 general relativity 的时间差","intent":"factoid","difficulty":"hard","tags":["mixed_language","acronym","multi_concept"],"relevant":[{"titles":["全球定位系统","全球定位系統"]}]}
+{"id":"mixed-cmb","query":"Big Bang留下的 microwave background 是谁在1960年代意外发现的","intent":"factoid","difficulty":"hard","tags":["mixed_language","entity_omitted","science"],"relevant":[{"titles":["宇宙微波背景","宇宙微波背景輻射"]}]}
+{"id":"mixed-overfitting","query":"machine learning里训练集准确率很高但新数据很差属于什么问题","intent":"definition","difficulty":"hard","tags":["mixed_language","paraphrase","technology"],"relevant":[{"titles":["过拟合","過適"]}]}
+{"id":"long-curie","query":"有一位科学家既是第一位获得诺贝尔奖的女性 又先后获得物理学奖和化学奖 她还发现了钋和镭 她是谁","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["玛丽·居里","瑪麗·居禮","居里夫人"]}]}
+{"id":"long-terracotta","query":"中国古代有一位完成统一并建立中央集权帝国的君主 他的陵墓附近出土了大规模陶制军阵 这座陵墓叫什么","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","entity_omitted"],"relevant":[{"titles":["秦始皇陵"]}]}
+{"id":"long-titanic","query":"一艘号称当时世界最大客轮的船在首次商业航行时撞上冰山沉没 后来残骸在北大西洋被发现 它是哪艘船","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","entity_omitted"],"relevant":[{"titles":["泰坦尼克号","鐵達尼號"]}]}
+{"id":"long-voyager-record","query":"1977年发射的两艘外太阳系探测器携带了一张镀金唱片 里面录有人类语言音乐和地球声音 这件物品叫什么","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","entity_omitted"],"relevant":[{"titles":["旅行者金唱片","航海家金唱片"]}]}
+{"id":"long-turing","query":"这位英国数学家在二战期间参与破解恩尼格玛密码 战后提出机器智能判据 却因同性恋身份遭到迫害 他是谁","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["艾伦·图灵","艾倫·圖靈"]}]}
+{"id":"long-xuanzang","query":"唐代有位僧人从长安出发前往印度求法 回国后翻译佛经并留下关于西域诸国的记录 这位僧人是谁","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["玄奘"]}]}
+{"id":"long-copernicus","query":"在欧洲仍普遍接受地心体系时 一位波兰天文学家提出以太阳为中心安排行星运动 他是谁","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["尼古拉·哥白尼","尼古拉·哥白尼"]}]}
+{"id":"long-mendeleev","query":"一位俄国化学家按照元素性质和原子量排列周期表 并为尚未发现的元素留下空位 他是谁","intent":"factoid","difficulty":"hard","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["德米特里·门捷列夫","德米特里·門捷列夫"]}]}
+{"id":"long-semmelweis","query":"十九世纪一位医生发现医务人员接生前洗手能显著降低产褥热死亡率 却长期不被同行接受 他是谁","intent":"factoid","difficulty":"extreme","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["伊格纳兹·塞麦尔维斯","伊格納茲·塞麥爾維斯"]}]}
+{"id":"long-jenner","query":"哪位英国医生观察到感染牛痘的挤奶女工较少患天花 并据此开展早期疫苗接种实验","intent":"factoid","difficulty":"extreme","tags":["long_query","multi_clue","person_description"],"relevant":[{"titles":["爱德华·詹纳","愛德華·詹納"]}]}
+{"id":"boundary-pi","query":"π","intent":"definition","difficulty":"extreme","tags":["boundary","very_short","symbol"],"relevant":[{"titles":["圆周率","圓周率"]}]}
+{"id":"boundary-mass-energy","query":"E=mc²","intent":"definition","difficulty":"extreme","tags":["boundary","very_short","formula"],"relevant":[{"titles":["质能等价","質能等價"]}]}
+{"id":"boundary-k2","query":"K2 山","intent":"factoid","difficulty":"extreme","tags":["boundary","very_short","ambiguous"],"relevant":[{"titles":["乔戈里峰","喬戈里峰","K2"]}]}
+{"id":"boundary-moon-face","query":"月亮为什么只给我们看一面","intent":"factoid","difficulty":"hard","tags":["boundary","colloquial","entity_omitted"],"relevant":[{"titles":["潮汐锁定","潮汐鎖定"]},{"titles":["月球正面"]}]}
+{"id":"boundary-blue-sky","query":"天为什么是蓝的","intent":"factoid","difficulty":"hard","tags":["boundary","colloquial","underspecified"],"relevant":[{"titles":["瑞利散射","瑞利散射"]}]}
+{"id":"boundary-burning-sun","query":"太阳烧了这么久为什么还没烧完","intent":"factoid","difficulty":"hard","tags":["boundary","colloquial","misconception"],"relevant":[{"titles":["核聚变","核融合"]},{"titles":["太阳","太陽"]}]}
+{"id":"boundary-lightning-thunder","query":"为什么先看到闪电后听到雷声","intent":"factoid","difficulty":"hard","tags":["boundary","colloquial","multi_concept"],"relevant":[{"titles":["声速","聲速"]},{"titles":["闪电","閃電"]}]}

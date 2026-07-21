@@ -66,6 +66,21 @@ checking the original task; terminal `failed` tasks remain eligible for retry.
   payload index for `_system.record_kind` before restoring Qdrant HNSW indexing;
   add indexes for other metadata fields only when production filters require
   them.
+- [P0] Restore `indexing_threshold=10000` only after the final import stage and
+  ingestion queue have drained. Treat the build as complete only when
+  `indexed_vectors_count` has converged, `optimizer_status=ok`, and the Qdrant
+  update and optimization queues are empty.
+- [P0] Check disk headroom immediately before the final HNSW build. The
+  2026-07-19 planning snapshot at 969,340 committed documents contained
+  12,080,846 points and used about 147.4 GB before HNSW; the current ratios
+  project roughly 24.9 million points and 304 GB at the two-million-document
+  target, excluding HNSW and temporary segment-build space. This is a frozen
+  capacity baseline, not a live progress value.
+- [P1] Replace per-document Qdrant delete/upsert calls with task-level
+  operations: delete all replaced document IDs once, issue size-bounded point
+  batches, and wait at the task durability boundary instead of after every
+  document. Preserve the current rule that committed progress is reported only
+  after both vector and lexical replacement succeed.
 - [P1] Before the final HNSW build, confirm the collection-level `m=16` and
   `ef_construct=100` baseline. Changing these later is possible but requires a
   large HNSW/segment rebuild.
@@ -73,13 +88,31 @@ checking the original task; terminal `failed` tasks remain eligible for retry.
   query set while sweeping request-level `hnsw_ef`, `top_k`, child candidate
   expansion, hybrid weights, and reranking. These are query-time changes and
   do not require re-embedding.
+- [P1] Reduce query payload and round trips: summary routing needs only document
+  identity, so request selected payload fields instead of the complete content
+  and metadata; batch independent summary and child searches where the Qdrant
+  API boundary permits it.
 - [P2] After an unquantized baseline is recorded, evaluate scalar quantization
-  on the existing collection for recall, latency, disk, and RAM. It can be
-  enabled later, but it adds a large background optimization workload.
+  on the existing collection for recall, latency, disk, and RAM, including an
+  `always_ram=true` trial with an explicit shared-host memory budget. It can be
+  enabled later, but it adds a large background optimization workload and does
+  not replace the original vectors on disk.
+- [P2] Rework parent storage in the next full-ingestion design. Parent records
+  are loaded by deterministic ID and are not vector-searched, but each currently
+  stores a duplicate 2560-dimensional child vector. In the latest 100-task
+  sample, parents were about 29.7% of all vector records; removing those vectors
+  would save a projected 76.9 GB of raw vector storage at two million documents.
+- [P2] Benchmark summary cardinality before the next full ingestion. The same
+  sample placed summaries at about 31.2% of vector records; reducing section
+  summaries to one document summary would save a projected 60.2 GB of raw
+  vectors, but must first preserve summary-routing recall.
 - [P2] Treat changes to the embedding model/dimensions, embedding input
   template, Wikipedia preprocessing/chunking, or parent/summary topology as a
   deliberate full re-ingestion project; do not change them during this import
-  without accepting that cost.
+  without accepting that cost. For that project, benchmark 1024-dimensional or
+  float16 vector storage against the current 2560-dimensional float32 baseline;
+  the dimension change alone could reduce projected raw vectors from about
+  258.8 GB to 103.5 GB if retrieval quality remains acceptable.
 
 ## Stop and resume
 

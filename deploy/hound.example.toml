@@ -16,29 +16,38 @@ enabled = true
 path = "/metrics"
 
 [preprocessing]
-max_extracted_bytes = 33554432
+max_extracted_bytes = 33554432 # 32 MiB cap for text produced by any extractor.
+# Optional external extractors are argv arrays (no shell); each must contain {input} and emit UTF-8 text to stdout.
+pdf_text_command = []
+ocr_command = [] # PDF fallback when built-in and external text extraction is empty or low quality.
+legacy_doc_command = [] # Converts legacy .doc files; .docx is parsed natively.
 
 [chunking]
+# Child and parent limits are Unicode character counts; overlap < size and parent_size >= size.
 default_size = 800
 default_overlap = 120
 default_parent_size = 2400
 
 [summary]
+# LLM modes replace extractive text when generation succeeds and retain it on failure.
 mode = "extractive" # extractive | llm | hybrid
+# Provider fields below are required only for llm and hybrid modes.
 provider = "openai-compatible"
 base_url = ""
 api_key = ""
 model = ""
 timeout = "60s"
 enabled = true
+# Wikipedia and documents with supplied summary metadata bypass these thresholds.
 min_document_chars = 10000
 min_parent_count = 8
+# Persisted output limits for the document summary and each section summary.
 max_document_chars = 1600
 max_section_chars = 800
-max_section_summaries = 128
-max_llm_summaries = 32
-max_input_chars = 12000
-route_candidates = 12
+max_section_summaries = 128 # Maximum section-summary records created per document.
+max_llm_summaries = 32 # Maximum LLM calls per document; remaining summaries stay extractive.
+max_input_chars = 12000 # Maximum source characters sent in each LLM request.
+route_candidates = 12 # Summary hits used to select candidate documents before child retrieval.
 
 [ingestion]
 queue_size = 64
@@ -62,16 +71,19 @@ path = "./data/chromem"
 url = "http://qdrant:6333"
 api_key = ""
 timeout = "10s"
-hnsw_ef = 256 # 0 uses the Qdrant default; a search request can override a positive value
-on_disk = true
-hnsw_on_disk = true
-on_disk_payload = true
+hnsw_ef = 256 # 0 delegates to Qdrant; a positive request value overrides this default.
+# Storage placement is applied only when Hound creates a collection; existing collections are not migrated.
+on_disk = true # Store full-precision vectors on disk.
+hnsw_on_disk = true # Store the HNSW graph on disk.
+on_disk_payload = true # Store payload values on disk.
 
 [vector.qdrant.scalar_quantization]
-enabled = false # Enable after bulk ingestion; listed existing collections are patched on startup.
-quantile = 0.99
-always_ram = false
-existing_collections = ["wikipedia"] # Existing collections to patch on startup when enabled.
+# Enable after bulk ingestion; startup may trigger a large Qdrant optimization job.
+enabled = false
+quantile = 0.99 # Clipping quantile for int8 encoding; valid range is 0.5 through 1.
+always_ram = false # Keep quantized vectors in RAM even when full-precision vectors are on disk.
+rescore = true # Recheck candidates against full-precision vectors; disable only after recall validation.
+existing_collections = ["wikipedia"] # Additional collections to patch; default_collection is handled automatically.
 
 [vector.mongodb]
 uri = "mongodb://mongodb:27017"
@@ -79,20 +91,21 @@ database = "hound"
 collection_prefix = ""
 search_index = "vector_index"
 timeout = "10s"
-num_candidates_multiplier = 10
-auto_create_index = true
-filter_fields = []
+num_candidates_multiplier = 10 # MongoDB numCandidates = top_k * multiplier; higher values trade latency for recall.
+auto_create_index = true # Create a missing vector-search index; existing definitions are not rewritten.
+filter_fields = [] # Extra metadata filters indexed at creation; "foo" becomes "metadata.foo".
 
 [lexical]
 enabled = true
 path = "./data/lexical"
+persister_nap_under_num_files = 0 # 0 uses Bleve's default file-count backpressure threshold.
 
 [embedding]
 provider = "openai-compatible"
 base_url = "http://tei-embedding:80/v1"
 api_key = ""
 model = "Qwen/Qwen3-Embedding-4B"
-dimensions = 2560
+dimensions = 2560 # Must match both model output and any existing collection dimensions.
 batch_size = 32
 timeout = "120s"
 
@@ -108,19 +121,24 @@ base_url = ""
 api_key = ""
 model = ""
 timeout = "20s"
-rule_fallback = true
-min_confidence = 0.6
-max_sub_queries = 3
+rule_fallback = true # Use deterministic rules when model-based understanding fails.
+min_confidence = 0.6 # Ignore model-proposed intent and rewrites below this confidence.
+max_sub_queries = 3 # Maximum model-generated retrieval subqueries.
 
 [retrieval.soft_weighting]
+# Metadata weights are additive deltas to a 1.0 score multiplier, which is then clamped.
 enabled = true
+# quality_score in [0, 1] contributes quality_score * quality_weight.
 quality_weight = 0.12
+# Freshness contributes freshness_weight at age zero and halves every freshness_half_life.
 freshness_weight = 0.08
 freshness_half_life = "720h"
+# The matching authority metadata value contributes one of these weights.
 official_weight = 0.12
 published_weight = 0.06
 community_weight = 0.02
 generated_weight = -0.05
+# Clamp the final metadata multiplier to this range.
 minimum_multiplier = 0.8
 maximum_multiplier = 1.3
 

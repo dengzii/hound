@@ -1,0 +1,17 @@
+{"id":"mirage","query":"海市蜃楼形成的物理原因","intent":"factoid","relevant":[{"titles":["海市蜃楼"]}]}
+{"id":"antikythera","query":"安提基特拉机械的用途是什么","intent":"factoid","relevant":[{"titles":["安迪基西拉机械装置","安提基特拉机械"]}]}
+{"id":"banach-tarski","query":"巴拿赫塔斯基悖论依赖什么公理","intent":"factoid","relevant":[{"titles":["巴拿赫-塔斯基定理"]}]}
+{"id":"fermi-paradox","query":"费米悖论的核心问题是什么","intent":"definition","relevant":[{"titles":["费米悖论"]}]}
+{"id":"dufu-cottage","query":"杜甫草堂现存建筑主要重建于哪个朝代","intent":"factoid","relevant":[{"titles":["杜甫草堂"]}]}
+{"id":"karez","query":"新疆坎儿井是如何输水的","intent":"how_to","relevant":[{"titles":["坎兒井","坎儿井"]}]}
+{"id":"hubble-law","query":"哈勃常数表示什么物理关系","intent":"definition","relevant":[{"titles":["哈勃–勒梅特定律","哈勃-勒梅特定律","哈勃定律"]}]}
+{"id":"moai","query":"复活节岛摩艾石像主要由什么岩石雕成","intent":"factoid","relevant":[{"titles":["摩艾石像"]}]}
+{"id":"turing-woman","query":"图灵奖第一位女性得主是谁","intent":"factoid","relevant":[{"titles":["法兰·艾伦","法蘭·艾倫"]},{"titles":["图灵奖","圖靈獎"]}]}
+{"id":"tuotuo-river","query":"长江源头沱沱河发源于哪座山","intent":"factoid","relevant":[{"titles":["沱沱河"]},{"titles":["长江源","長江源"]}]}
+{"id":"black-smoker","query":"深海热液喷口的黑烟囱由什么形成","intent":"factoid","relevant":[{"titles":["海底熱泉","海底热泉"]},{"titles":["熱液系統","热液系统"]}]}
+{"id":"gregorian-calendar","query":"格里高利历改革时为什么跳过十天","intent":"factoid","relevant":[{"titles":["公历","公曆"]},{"titles":["格里历采纳史","格里曆採納史"]},{"titles":["額我略十三世","额我略十三世"]}]}
+{"id":"lhc-length","query":"大型强子对撞机的环形隧道有多长","intent":"factoid","relevant":[{"titles":["大型強子對撞機","大型强子对撞机"]},{"titles":["歐洲核子研究組織","欧洲核子研究组织"]}]}
+{"id":"dunhuang-cave","query":"敦煌莫高窟藏经洞是谁发现的","intent":"factoid","relevant":[{"titles":["王圆箓","王圓籙"]},{"titles":["敦煌學","敦煌学"]}]}
+{"id":"challenger-deep","query":"挑战者深渊目前测得有多深","intent":"factoid","relevant":[{"titles":["挑战者深渊"]},{"titles":["马里亚纳海沟","馬里亞納海溝"]}]}
+{"id":"webb-band","query":"詹姆斯韦布空间望远镜主要观测什么波段","intent":"factoid","relevant":[{"titles":["詹姆斯·韦伯太空望远镜","詹姆斯·韋伯太空望遠鏡"]}]}
+{"id":"lost-wax","query":"青铜器失蜡法的工艺原理是什么","intent":"how_to","relevant":[{"titles":["失蜡法","失蠟法"]},{"titles":["中国青铜器","中國青銅器"]}]}

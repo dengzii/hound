@@ -1,3 +1,5 @@
+name: hound-qdrant
+
 services:
   qdrant:
     image: ${QDRANT_IMAGE:-qdrant/qdrant:latest}

@@ -1,3 +1,5 @@
+name: tei-qwen3-4b-4gpu
+
 x-tei-common: &tei-common
   image: ghcr.io/huggingface/text-embeddings-inference:89-1.9
   environment: &tei-environment
